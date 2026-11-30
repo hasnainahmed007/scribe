@@ -195,23 +195,23 @@ export const TranscriptEditor: React.FC<TranscriptEditorProps> = ({
   const hasThreadContent = Boolean(segments.length > 0 || chatActivity || audioName);
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col">
+    <div className="flex-1 min-h-0 min-w-0 w-full flex flex-col">
       {/* Claude-Style Borderless Full-Height Inference Stream */}
       <div
         ref={chatScrollRef}
-        className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-6 scroll-smooth"
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 sm:px-6 py-4 sm:py-6 scroll-smooth"
       >
-        <div className="max-w-3xl mx-auto space-y-6">
+        <div className="max-w-3xl mx-auto w-full min-w-0 space-y-6">
           {/* Empty Welcome State */}
           {!hasThreadContent && (
-            <div className="min-h-[300px] flex flex-col items-center justify-center text-center space-y-3.5 py-8">
+            <div className="min-h-[220px] sm:min-h-[300px] flex flex-col items-center justify-center text-center space-y-3 sm:space-y-3.5 py-6 sm:py-8 px-1">
               <div className="w-11 h-11 rounded-full bg-[#1db954] text-[#08100b] flex items-center justify-center font-bold text-lg shadow-[0_6px_22px_rgba(29,185,84,0.28)]">
                 S
               </div>
-              <h4 className="text-2xl font-semibold text-[#e4e7ec] font-display tracking-tight">
+              <h4 className="text-xl sm:text-2xl font-semibold text-[#e4e7ec] font-display tracking-tight">
                 {getTimeBasedGreeting()}{userName ? `, ${userName}` : ''}
               </h4>
-              <p className="text-sm text-[#9ca3af] max-w-md mx-auto leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#9ca3af] max-w-md mx-auto leading-relaxed">
                 Drop an audio or video file or start your microphone below. Speaker-labeled transcript blocks will stream right here.
               </p>
             </div>
@@ -401,14 +401,14 @@ export const TranscriptEditor: React.FC<TranscriptEditorProps> = ({
 
                         {/* Unchanged Internal Block Design */}
                         <div
-                          className={`flex-1 min-w-0 p-4 rounded-2xl rounded-tl-sm border transition-all ${
+                          className={`flex-1 min-w-0 p-3 sm:p-4 rounded-2xl rounded-tl-sm border transition-all ${
                             isActive
                               ? 'bg-[#1d221f] border-[#1db954]/55'
                               : 'bg-[#181818] border-[#282828] hover:border-[#34373f]'
                           }`}
                         >
                           {/* Segment Metadata & Actions Header */}
-                          <div className="flex items-center justify-between gap-3 mb-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                             <div className="flex items-center gap-2.5 flex-wrap">
                               <span className="text-xs font-mono tabular-nums text-[#6f7682]">
                                 #{index + 1}
@@ -554,7 +554,7 @@ export const TranscriptEditor: React.FC<TranscriptEditorProps> = ({
 
       {/* Docked Claude-Code-Style Bottom Composer */}
       {composerFooter && (
-        <div className="shrink-0 px-4 sm:px-6 pb-4 pt-2 bg-gradient-to-t from-[#121212] via-[#121212] to-transparent">
+        <div className="shrink-0 w-full min-w-0 px-3 sm:px-6 pb-3 sm:pb-4 pt-2 bg-gradient-to-t from-[#121212] via-[#121212] to-transparent">
           {composerFooter}
         </div>
       )}

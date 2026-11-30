@@ -713,7 +713,7 @@ function ScribyApp() {
   const isVerticalQuickActions = hasInspectorContent && isInspectorOpen;
 
   return (
-    <div className="min-h-screen bg-[#121212] text-[#d0d5dd] flex flex-col font-sans">
+    <div className="min-h-screen bg-[#121212] text-[#d0d5dd] flex flex-col font-sans overflow-x-clip">
       {/* Hidden Audio Element */}
       {audioSource?.url && (
         <audio
@@ -813,7 +813,7 @@ function ScribyApp() {
           />
 
           {activeTab === 'studio' ? (
-            <div className="flex-1 min-w-0 h-[calc(100vh-57px)] flex overflow-hidden">
+            <div className="flex-1 min-w-0 h-[calc(100vh-57px)] supports-[height:100dvh]:h-[calc(100dvh-57px)] flex overflow-hidden">
               {/* Center Claude Inference Column */}
               <div className="relative flex-1 min-w-0 flex flex-col h-full">
                 {globalAiQuotaNotice && (

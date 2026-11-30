@@ -1206,7 +1206,7 @@ export const VoiceoverStudio: React.FC<VoiceoverStudioProps> = ({
                                     getEffectiveVoiceGender(v) === 'female'
                                       ? 'Female Clone'
                                       : 'Male Clone',
-                                  group: 'Your Cloned Voices (ZipVoice)',
+                                  group: 'Your Cloned Voices',
                                 })),
                                 ...studioVoices.map((v) => ({
                                   value: String(v.id),
@@ -1477,7 +1477,7 @@ export const VoiceoverStudio: React.FC<VoiceoverStudioProps> = ({
                       <span>Natural Pauses, Breaths &amp; Pitch-Locked Cadence</span>
                     </div>
                     <p className="text-[11px] text-[#9ca3af] mt-0.5">
-                      Inserts organic clause/sentence breaths, respects .SRT gaps, and prevents fast ZipVoice rushing without shifting voice pitch.
+                      Inserts organic clause/sentence breaths, respects .SRT gaps, and prevents fast speech rushing without shifting voice pitch.
                     </p>
                   </div>
                 </label>
@@ -1865,18 +1865,15 @@ export const VoiceoverStudio: React.FC<VoiceoverStudioProps> = ({
           <Card className="p-6 bg-[#181818] border-[#282828] space-y-6">
             <div>
               <h2 className="text-lg font-semibold text-[#e4e7ec] tracking-tight font-display">
-                Clone Your Voice (Moonshine ZipVoice)
+                Clone Your Voice
               </h2>
               <p className="text-xs text-[#9ca3af] mt-1">
-                Record 4–30 seconds of clean speech or upload an audio clip for zero-shot browser voice cloning via Moonshine ZipVoice.
+                Record 4–30 seconds of clean speech or upload an audio clip for zero-shot browser voice cloning.
               </p>
             </div>
 
-            {/* Step 1: Voice Sample Source (Record Mic or Upload File) */}
+            {/* Voice Sample Source (Record Mic or Upload File) */}
             <div className="space-y-3">
-              <label className="text-xs font-semibold text-[#d0d5dd] uppercase tracking-wider">
-                Step 1: Provide Clean Voice Reference (4–30 Seconds)
-              </label>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Live Microphone Recorder Box */}
@@ -1955,14 +1952,6 @@ export const VoiceoverStudio: React.FC<VoiceoverStudioProps> = ({
                 </div>
               </div>
 
-              {/* Sample Reading Prompt Helper */}
-              <div className="p-3 bg-[#121212] rounded-xl border border-[#24262c] text-xs text-[#9ca3af] space-y-1">
-                <span className="font-semibold text-[#d0d5dd]">Recommended sample reading text (any language):</span>
-                <p className="italic text-[#6f7682]">
-                  &quot;I am recording this audio sample to clone my personal voice in Scriby AI. This recording will capture my natural cadence, tone, and pronunciation for automated voiceovers.&quot;
-                </p>
-              </div>
-
               {/* Sample Audio Player Preview */}
               {cloneAudioUrl && (
                 <div className="p-3 bg-[#202422] rounded-xl border border-[#1db954]/30 flex items-center justify-between">
@@ -1977,11 +1966,8 @@ export const VoiceoverStudio: React.FC<VoiceoverStudioProps> = ({
               )}
             </div>
 
-            {/* Step 2: Voice Profile Information */}
-            <div className="space-y-4 pt-2 border-t border-[#282828]">
-              <label className="text-xs font-semibold text-[#d0d5dd] uppercase tracking-wider">
-                Step 2: Voice Profile Details
-              </label>
+            {/* Voice Profile Information */}
+            <div className="space-y-4 pt-4 border-t border-[#282828]">
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
@@ -2090,7 +2076,7 @@ export const VoiceoverStudio: React.FC<VoiceoverStudioProps> = ({
                   {isCloning ? (
                     <>
                       <RefreshCw className="w-4 h-4 animate-spin text-[#08100b]" />
-                      <span>Preparing ZipVoice Reference Profile...</span>
+                      <span>Preparing Voice Reference Profile...</span>
                     </>
                   ) : (
                     <>

@@ -1,11 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  UploadCloud,
   Mic,
   Square,
   RotateCcw,
   Sparkles,
-  FileAudio,
+  Paperclip,
   AlertCircle,
   Loader2,
   ExternalLink,
@@ -22,6 +21,7 @@ import { safeFetchJson, sanitizeErrorMessage } from '../utils/apiClient';
 import { getSttLanguages, getLanguageOption, MoonshineArchKey } from '../utils/voiceLanguages';
 import { generateKeyPointTitle } from '../utils/subtitleUtils';
 import { Select } from './ui/Select';
+import { Tooltip } from './ui/Tooltip';
 import {
   transcribeAudioFileWithMoonshine,
   startMoonshineLiveMicSession,
@@ -89,7 +89,6 @@ export const AudioInputHub: React.FC<AudioInputHubProps> = ({
   onOpenPricing,
 }) => {
   const { token, user, refreshProfile } = useAuth();
-  const [activeMode, setActiveMode] = useState<'upload' | 'record'>('upload');
   const [dragOver, setDragOver] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [needsStandaloneTab, setNeedsStandaloneTab] = useState<boolean>(false);
@@ -677,24 +676,23 @@ export const AudioInputHub: React.FC<AudioInputHubProps> = ({
 
   const selectedLangOption = getLanguageOption(selectedSttLanguage);
   const showTopStage = Boolean(
-    isLoading ||
-      (activeMode === 'record' && (isStartingMic || isRecording || recordedBlob))
+    isLoading || isStartingMic || isRecording || recordedBlob
   );
 
   return (
     <div
       id="studio-chat-composer"
       onDragOver={(e) => {
-        if (isLoading || activeMode !== 'upload') return;
+        if (isLoading || isRecording || isStartingMic) return;
         e.preventDefault();
         setDragOver(true);
       }}
       onDragLeave={() => setDragOver(false)}
       onDrop={(e) => {
-        if (activeMode !== 'upload') return;
+        if (isLoading || isRecording || isStartingMic) return;
         handleDrop(e);
       }}
-      className={`max-w-3xl mx-auto w-full rounded-2xl bg-[#181818] border shadow-[0_10px_32px_rgba(0,0,0,0.48)] px-3 py-2.5 space-y-2.5 transition-colors ${
+      className={`max-w-3xl mx-auto w-full min-w-0 rounded-2xl bg-[#181818] border shadow-[0_10px_32px_rgba(0,0,0,0.48)] px-2.5 sm:px-3 py-2 sm:py-2.5 space-y-2.5 transition-colors ${
         dragOver ? 'border-[#3fb970] bg-[#1db954]/5' : 'border-[#2e3138]'
       }`}
     >
@@ -738,14 +736,16 @@ export const AudioInputHub: React.FC<AudioInputHubProps> = ({
                 Upgrade Plan
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setErrorMessage(null)}
-              className="p-1 text-red-300/80 hover:text-red-100 rounded cursor-pointer"
-              aria-label="Dismiss alert"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            <Tooltip content="Dismiss alert" side="top">
+              <button
+                type="button"
+                onClick={() => setErrorMessage(null)}
+                className="p-1 text-red-300/80 hover:text-red-100 rounded cursor-pointer"
+                aria-label="Dismiss alert"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
           </div>
         </div>
       )}
@@ -811,7 +811,7 @@ export const AudioInputHub: React.FC<AudioInputHubProps> = ({
             </button>
           </div>
         ) : (
-          <div className="px-3.5 py-2.5 rounded-xl bg-[#131417] border border-[#262930] flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="px-3 py-2.5 rounded-xl bg-[#131417] border border-[#262930] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
             {isStartingMic ? (
               <div className="flex items-center gap-2.5 text-xs text-[#e4e7ec] w-full">
                 <Loader2 className="w-4 h-4 text-[#3fb970] animate-spin shrink-0" />
@@ -842,152 +842,153 @@ export const AudioInputHub: React.FC<AudioInputHubProps> = ({
               <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-2.5">
                 <div className="flex items-center gap-3 w-full flex-1 min-w-0">
                   {recordedUrl && (
-                    <audio controls src={recordedUrl} className="h-8 flex-1 min-w-[180px]" />
+                    <audio controls src={recordedUrl} className="h-8 w-full min-w-0 flex-1" />
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (recordedUrl) URL.revokeObjectURL(recordedUrl);
-                    setRecordedBlob(null);
-                    setRecordedUrl(null);
-                    setLiveCapturedResult(null);
-                    setLiveCommittedLines([]);
-                    setLivePartialText('');
-                    setRecordingSeconds(0);
-                  }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-[#202227] hover:bg-[#2a2d34] text-[#d0d5dd] text-xs font-medium rounded-lg border border-[#32363f] whitespace-nowrap cursor-pointer shrink-0"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset</span>
-                </button>
+                <Tooltip content="Discard recording" side="top">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (recordedUrl) URL.revokeObjectURL(recordedUrl);
+                      setRecordedBlob(null);
+                      setRecordedUrl(null);
+                      setLiveCapturedResult(null);
+                      setLiveCommittedLines([]);
+                      setLivePartialText('');
+                      setRecordingSeconds(0);
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-[#202227] hover:bg-[#2a2d34] text-[#d0d5dd] text-xs font-medium rounded-lg border border-[#32363f] whitespace-nowrap cursor-pointer shrink-0"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset</span>
+                  </button>
+                </Tooltip>
               </div>
             ) : null}
           </div>
         )
       )}
 
-      {/* Claude Code Bottom Control Bar: Mode + Language + Model Left, Action CTA Right */}
-      <div className={`${showTopStage ? 'pt-2 border-t border-[#24262c]' : ''} flex flex-wrap items-center justify-between gap-2`}>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* Mode Switcher */}
-          <div className="flex items-center gap-0.5 p-0.5 bg-[#121316] rounded-lg border border-[#282a30]">
-            <button
-              type="button"
-              disabled={isLoading || isRecording || isStartingMic}
-              onClick={() => setActiveMode('upload')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-all whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 ${
-                activeMode === 'upload'
-                  ? 'bg-[#1db954]/15 text-[#4cc37c]'
-                  : 'text-[#9ca3af] hover:text-[#d0d5dd]'
-              }`}
-            >
-              <FileAudio className="w-3.5 h-3.5" />
-              <span>Upload Audio</span>
-            </button>
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={() => setActiveMode('record')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-all whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 ${
-                activeMode === 'record'
-                  ? 'bg-[#1db954]/15 text-[#4cc37c]'
-                  : 'text-[#9ca3af] hover:text-[#d0d5dd]'
-              }`}
-            >
-              <Mic className="w-3.5 h-3.5" />
-              <span>Live Mic</span>
-            </button>
-          </div>
+      {/* Bottom Control Bar: Clean 2-Row Mobile (Language + Icons, Model) / 1-Row Desktop */}
+      <div className={`${showTopStage ? 'pt-2 border-t border-[#24262c]' : ''} flex flex-wrap sm:flex-nowrap items-center justify-between gap-2`}>
+        {/* Language Selector */}
+        <Select
+          ariaLabel="Speech Language"
+          size="compact"
+          menuWidth="auto"
+          placement="auto"
+          value={selectedSttLanguage}
+          onChange={handleLanguageChange}
+          disabled={isLoading || isRecording || isStartingMic}
+          leadingIcon={<Globe className="w-3.5 h-3.5 text-[#3fb970]" />}
+          className="order-1 min-w-0 max-w-[50%] sm:max-w-[190px]"
+          triggerClassName="bg-[#121316] border-[#282a30] w-full"
+          options={sttLanguages.map((lang) => ({
+            value: lang.code,
+            label: lang.nativeName ? `${lang.label} (${lang.nativeName})` : lang.label,
+            sublabel: !lang.sttSupported ? 'Pending' : undefined,
+            disabled: !lang.sttSupported,
+          }))}
+        />
 
-          {/* Language Selector */}
+        {/* Model Arch Selector */}
+        {selectedSttLanguage === 'en' ? (
           <Select
-            ariaLabel="Speech Language"
+            ariaLabel="WASM Model Architecture"
             size="compact"
             menuWidth="auto"
             placement="auto"
-            value={selectedSttLanguage}
-            onChange={handleLanguageChange}
+            value={selectedSttArch}
+            onChange={(val) => setSelectedSttArch(val as MoonshineArchKey)}
             disabled={isLoading || isRecording || isStartingMic}
-            leadingIcon={<Globe className="w-3.5 h-3.5 text-[#3fb970]" />}
-            triggerClassName="bg-[#121316] border-[#282a30] max-w-[190px]"
-            options={sttLanguages.map((lang) => ({
-              value: lang.code,
-              label: lang.nativeName ? `${lang.label} (${lang.nativeName})` : lang.label,
-              sublabel: !lang.sttSupported ? 'Pending' : undefined,
-              disabled: !lang.sttSupported,
+            leadingIcon={<Cpu className="w-3.5 h-3.5 text-[#3fb970]" />}
+            className="order-3 sm:order-2 w-full sm:w-auto sm:max-w-[230px] min-w-0"
+            triggerClassName="bg-[#121316] border-[#282a30] w-full"
+            options={ENGLISH_ARCH_OPTIONS.map((opt) => ({
+              value: opt.value,
+              label: opt.label,
             }))}
           />
+        ) : (
+          <div className="order-3 sm:order-2 w-full sm:w-auto min-w-0 h-7 bg-[#121316] border border-[#282a30] text-xs text-[#d0d5dd] rounded-lg px-2.5 flex items-center gap-1.5 whitespace-nowrap overflow-hidden">
+            <Cpu className="w-3.5 h-3.5 text-[#3fb970] shrink-0" />
+            <span className="truncate">{selectedLangOption?.sttModelLabel || 'Base'}</span>
+          </div>
+        )}
 
-          {/* Model Arch Selector */}
-          {selectedSttLanguage === 'en' ? (
-            <Select
-              ariaLabel="WASM Model Architecture"
-              size="compact"
-              menuWidth="auto"
-              placement="auto"
-              value={selectedSttArch}
-              onChange={(val) => setSelectedSttArch(val as MoonshineArchKey)}
-              disabled={isLoading || isRecording || isStartingMic}
-              leadingIcon={<Cpu className="w-3.5 h-3.5 text-[#3fb970]" />}
-              triggerClassName="bg-[#121316] border-[#282a30] max-w-[230px]"
-              options={ENGLISH_ARCH_OPTIONS.map((opt) => ({
-                value: opt.value,
-                label: opt.label,
-              }))}
-            />
-          ) : (
-            <div className="h-7 bg-[#121316] border border-[#282a30] text-xs text-[#d0d5dd] rounded-lg px-2.5 flex items-center gap-1.5 whitespace-nowrap">
-              <Cpu className="w-3.5 h-3.5 text-[#3fb970]" />
-              <span>{selectedLangOption?.sttModelLabel || 'Base'}</span>
-            </div>
-          )}
-        </div>
+        {/* Right Direct Action Icons */}
+        <div className="order-2 sm:order-3 flex items-center gap-1.5 shrink-0 ml-auto">
+          {!isLoading && !isRecording && !recordedBlob && (
+            <>
+              <Tooltip
+                content="Attach audio or video"
+                sublabel="MP3, WAV, M4A, OGG, MP4, WebM"
+                side="top"
+              >
+                <button
+                  type="button"
+                  disabled={isStartingMic}
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label="Attach audio or video"
+                  className="w-8 h-8 rounded-lg bg-[#121316] hover:bg-[#1f222a] text-[#d0d5dd] hover:text-[#4cc37c] border border-[#282a30] hover:border-[#3fb970]/45 disabled:opacity-50 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <Paperclip className="w-4 h-4" />
+                </button>
+              </Tooltip>
 
-        {/* Right Primary Action Slot */}
-        <div className="flex items-center gap-2 shrink-0 ml-auto">
-          {!isLoading && activeMode === 'upload' && (
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#1db954] hover:bg-[#1aa34a] text-[#08100b] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <UploadCloud className="w-3.5 h-3.5" />
-              <span>Attach Audio</span>
-            </button>
-          )}
-
-          {!isLoading && activeMode === 'record' && !isRecording && !recordedBlob && !isStartingMic && (
-            <button
-              type="button"
-              onClick={startRecording}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#1db954] hover:bg-[#1aa34a] text-[#08100b] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Mic className="w-3.5 h-3.5" />
-              <span>Start Mic</span>
-            </button>
+              <Tooltip
+                content="Live microphone"
+                sublabel="Record & transcribe live"
+                side="top"
+                tone="accent"
+              >
+                <button
+                  type="button"
+                  disabled={isStartingMic}
+                  onClick={startRecording}
+                  aria-label="Start live microphone"
+                  className="w-8 h-8 rounded-lg bg-[#1db954] hover:bg-[#1aa34a] disabled:opacity-50 text-[#08100b] flex items-center justify-center transition-colors cursor-pointer shadow-[0_2px_10px_rgba(29,185,84,0.22)]"
+                >
+                  <Mic className="w-4 h-4" />
+                </button>
+              </Tooltip>
+            </>
           )}
 
-          {!isLoading && activeMode === 'record' && isRecording && (
-            <button
-              type="button"
-              onClick={stopRecording}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-red-600 hover:bg-red-500 text-[#f3f4f6] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+          {!isLoading && isRecording && (
+            <Tooltip
+              content="Stop recording"
+              sublabel="Finalize captured audio"
+              side="top"
+              tone="danger"
             >
-              <Square className="w-3.5 h-3.5 fill-current" />
-              <span>Stop Recording</span>
-            </button>
+              <button
+                type="button"
+                onClick={stopRecording}
+                aria-label="Stop recording"
+                className="w-8 h-8 rounded-lg bg-red-600 hover:bg-red-500 text-[#f3f4f6] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+              </button>
+            </Tooltip>
           )}
 
-          {!isLoading && activeMode === 'record' && recordedBlob && (
-            <button
-              type="button"
-              onClick={transcribeRecordedAudio}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#1db954] hover:bg-[#1aa34a] text-[#08100b] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+          {!isLoading && recordedBlob && (
+            <Tooltip
+              content="Add to stream"
+              sublabel="Transcribe & save recording"
+              side="top"
+              tone="accent"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Add to Stream</span>
-            </button>
+              <button
+                type="button"
+                onClick={transcribeRecordedAudio}
+                className="flex items-center gap-1.5 px-3 h-8 bg-[#1db954] hover:bg-[#1aa34a] text-[#08100b] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Add to Stream</span>
+              </button>
+            </Tooltip>
           )}
         </div>
       </div>
