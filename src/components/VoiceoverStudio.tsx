@@ -1023,16 +1023,11 @@ export const VoiceoverStudio: React.FC<VoiceoverStudioProps> = ({
       {/* Main Studio Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#282828]">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-semibold text-[#e4e7ec] tracking-tight font-display">
-              AI Voiceover Studio
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#1db954]/12 text-[#4cc37c] border border-[#1db954]/25 tracking-wide">
-              Moonshine WASM &amp; ZipVoice Clone
-            </span>
-          </div>
+          <h1 className="text-xl font-semibold text-[#e4e7ec] tracking-tight font-display">
+            AI Voiceover Studio
+          </h1>
           <p className="text-xs text-[#9ca3af] mt-1">
-            Zero-shot browser voice cloning &amp; neural speech synthesis across Moonshine&apos;s supported languages — zero cloud speech charges
+            Zero-shot browser voice cloning &amp; neural speech synthesis across supported languages — zero cloud speech charges
           </p>
         </div>
 
@@ -1765,8 +1760,8 @@ export const VoiceoverStudio: React.FC<VoiceoverStudioProps> = ({
                         : 'bg-[#181818] border-[#282828] hover:border-[#34373f]'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-3 min-w-0">
                         {/* Voice Avatar Badge */}
                         <div
                           className={`w-9 h-9 rounded-full flex items-center justify-center font-semibold text-xs shrink-0 ${
@@ -1809,14 +1804,6 @@ export const VoiceoverStudio: React.FC<VoiceoverStudioProps> = ({
                             {voice.accent ? ` · ${voice.accent}` : ''}
                             {voice.isCustom && voice.durationSeconds ? ` · ${voice.durationSeconds}s` : ''}
                           </p>
-                          {(voice.description || voice.vocalFingerprint?.pitchRegister) && (
-                            <p className="text-xs text-[#9ca3af] mt-1 line-clamp-2">
-                              {voice.description ||
-                                [voice.vocalFingerprint?.pitchRegister, voice.vocalFingerprint?.vocalTimbre]
-                                  .filter(Boolean)
-                                  .join(' — ')}
-                            </p>
-                          )}
                         </div>
                       </div>
 
