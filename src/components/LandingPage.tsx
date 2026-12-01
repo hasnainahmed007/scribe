@@ -1129,7 +1129,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* ========================================================= */}
         {/* 5. PRICING & SUBSCRIPTION TIERS                           */}
         {/* ========================================================= */}
-        <section id="pricing" className="w-full max-w-[1480px] mx-auto px-2 sm:px-4 pt-6 border-t border-[#282828]">
+        <section id="pricing" className="max-w-5xl mx-auto px-4 pt-6 border-t border-[#282828]">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <span className="text-xs font-bold text-[#3fb970] uppercase tracking-wider">
               Transparent Creator Pricing

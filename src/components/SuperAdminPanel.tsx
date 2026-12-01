@@ -31,6 +31,8 @@ import {
   Activity,
   BarChart3,
   AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -75,6 +77,96 @@ interface SuperAdminPanelProps {
   isMobileSidebarOpen?: boolean;
   onCloseMobileSidebar?: () => void;
 }
+
+const ADMIN_PAGE_SIZE = 20;
+
+function paginateList<T>(items: T[], page: number, pageSize = ADMIN_PAGE_SIZE): T[] {
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const start = (safePage - 1) * pageSize;
+  return items.slice(start, start + pageSize);
+}
+
+const PaginationControls: React.FC<{
+  currentPage: number;
+  totalItems: number;
+  pageSize?: number;
+  onPageChange: (page: number) => void;
+  compact?: boolean;
+}> = ({
+  currentPage,
+  totalItems,
+  pageSize = ADMIN_PAGE_SIZE,
+  onPageChange,
+  compact = false,
+}) => {
+  if (totalItems === 0) return null;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIdx = (safePage - 1) * pageSize + 1;
+  const endIdx = Math.min(totalItems, safePage * pageSize);
+
+  const pageNumbers: number[] = [];
+  const startPage = Math.max(1, safePage - 2);
+  const endPage = Math.min(totalPages, startPage + 4);
+  const adjustedStart = Math.max(1, endPage - 4);
+  for (let p = adjustedStart; p <= endPage; p++) {
+    pageNumbers.push(p);
+  }
+
+  return (
+    <div
+      className={`flex flex-wrap items-center justify-between gap-2 text-xs text-[#9ca3af] ${
+        compact ? 'pt-2.5 border-t border-[#24262c]' : 'pt-3 border-t border-[#282828]'
+      }`}
+    >
+      <div className="font-mono tabular-nums text-[11px]">
+        Showing <span className="text-[#e4e7ec] font-semibold">{startIdx}</span>–
+        <span className="text-[#e4e7ec] font-semibold">{endIdx}</span> of{' '}
+        <span className="text-[#e4e7ec] font-semibold">{totalItems}</span>
+      </div>
+
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          disabled={safePage <= 1}
+          onClick={() => onPageChange(safePage - 1)}
+          aria-label="Previous page"
+          className="h-7 px-2 rounded-lg bg-[#141416] hover:bg-[#23262c] border border-[#282828] text-[#d0d5dd] disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer transition-colors"
+        >
+          <ChevronLeft className="w-3.5 h-3.5" />
+          {!compact && <span>Prev</span>}
+        </button>
+
+        {pageNumbers.map((p) => (
+          <button
+            key={p}
+            type="button"
+            onClick={() => onPageChange(p)}
+            className={`h-7 min-w-[28px] px-2 rounded-lg font-mono text-[11px] font-semibold border transition-colors cursor-pointer ${
+              p === safePage
+                ? 'bg-[#1db954]/15 text-[#4cc37c] border-[#1db954]/40'
+                : 'bg-[#141416] hover:bg-[#23262c] text-[#9ca3af] hover:text-[#e4e7ec] border-[#282828]'
+            }`}
+          >
+            {p}
+          </button>
+        ))}
+
+        <button
+          type="button"
+          disabled={safePage >= totalPages}
+          onClick={() => onPageChange(safePage + 1)}
+          aria-label="Next page"
+          className="h-7 px-2 rounded-lg bg-[#141416] hover:bg-[#23262c] border border-[#282828] text-[#d0d5dd] disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer transition-colors"
+        >
+          {!compact && <span>Next</span>}
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+};
 
 export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
   isMobileSidebarOpen = false,
@@ -130,9 +222,21 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
   const [userSearch, setUserSearch] = useState('');
   const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
 
-  // Plan Modal
+  // Subscriptions & Payments Search
+  const [subscriptionSearch, setSubscriptionSearch] = useState('');
+  const [paymentSearch, setPaymentSearch] = useState('');
+
+  // Pagination States (20 items initially per full list section)
+  const [usersPage, setUsersPage] = useState(1);
+  const [subscriptionsPage, setSubscriptionsPage] = useState(1);
+  const [paymentsPage, setPaymentsPage] = useState(1);
+  const [inquiriesPage, setInquiriesPage] = useState(1);
+
+  // Plan Modal & Delete Confirmation Modal
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [editingPlan, setEditingPlan] = useState<SaaSPlan | null>(null);
+  const [planToDelete, setPlanToDelete] = useState<SaaSPlan | null>(null);
+  const [isDeletingPlan, setIsDeletingPlan] = useState(false);
   const [planForm, setPlanForm] = useState<{
     name: string;
     description: string;
@@ -295,21 +399,27 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
   };
 
   const handleDeletePlan = async (id: string) => {
+    setIsDeletingPlan(true);
     try {
-      await safeFetchJson(`/api/admin/plans/${id}`, {
+      const res = await safeFetchJson(`/api/admin/plans/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
-      showNotification('Plan removed from database.');
-      fetchAdminData();
+      if (res.ok) {
+        showNotification('Plan removed from database.');
+        setPlanToDelete(null);
+        fetchAdminData();
+      }
     } catch (err) {
       console.warn('Plan delete warning:', err);
+    } finally {
+      setIsDeletingPlan(false);
     }
   };
 
   // User Status & Credit Adjustment Handlers
-  const handleToggleUserStatus = async (user: SaaSUser) => {
-    const newStatus = user.status === 'active' ? 'suspended' : 'active';
+  const handleSetUserStatus = async (user: SaaSUser, newStatus: 'active' | 'suspended') => {
+    if (user.status === newStatus) return;
     try {
       await safeFetchJson(`/api/admin/users/${user.id}`, {
         method: 'PUT',
@@ -322,7 +432,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
       showNotification(`Account for ${user.name} is now ${newStatus === 'active' ? 'Active' : 'Suspended'}.`);
       fetchAdminData();
     } catch (err) {
-      console.warn('Status toggle warning:', err);
+      console.warn('Status update warning:', err);
     }
   };
 
@@ -516,6 +626,49 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
     const matchesStatus = userStatusFilter === 'all' || u.status === userStatusFilter;
     return matchesSearch && matchesStatus;
   });
+
+  const filteredSubscriptions = useMemo(() => {
+    const q = subscriptionSearch.trim().toLowerCase();
+    if (!q) return subscriptionsList;
+    return subscriptionsList.filter(
+      (sub) =>
+        (sub.userName || '').toLowerCase().includes(q) ||
+        (sub.userEmail || '').toLowerCase().includes(q) ||
+        (sub.planName || '').toLowerCase().includes(q) ||
+        (sub.billingCycle || '').toLowerCase().includes(q) ||
+        (sub.status || '').toLowerCase().includes(q) ||
+        (sub.currency || '').toLowerCase().includes(q) ||
+        String(sub.amount).includes(q)
+    );
+  }, [subscriptionsList, subscriptionSearch]);
+
+  const filteredPayments = useMemo(() => {
+    const q = paymentSearch.trim().toLowerCase();
+    if (!q) return paymentsList;
+    return paymentsList.filter(
+      (pay) =>
+        (pay.transactionId || '').toLowerCase().includes(q) ||
+        (pay.userEmail || '').toLowerCase().includes(q) ||
+        (pay.planName || '').toLowerCase().includes(q) ||
+        (pay.method || '').toLowerCase().includes(q) ||
+        (pay.status || '').toLowerCase().includes(q) ||
+        String(pay.amount).includes(q)
+    );
+  }, [paymentsList, paymentSearch]);
+
+  const paginatedUsers = useMemo(() => paginateList(filteredUsers, usersPage), [filteredUsers, usersPage]);
+  const paginatedSubscriptions = useMemo(
+    () => paginateList(filteredSubscriptions, subscriptionsPage),
+    [filteredSubscriptions, subscriptionsPage]
+  );
+  const paginatedPayments = useMemo(
+    () => paginateList(filteredPayments, paymentsPage),
+    [filteredPayments, paymentsPage]
+  );
+  const paginatedInquiries = useMemo(
+    () => paginateList(filteredInquiries, inquiriesPage),
+    [filteredInquiries, inquiriesPage]
+  );
 
   // Derived Overview Metrics & Lists (100% from real DB records)
   const paidPayments = useMemo(
@@ -1422,7 +1575,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                           </td>
                         </tr>
                       ) : (
-                        overviewFilteredUsers.slice(0, 7).map((u) => (
+                        overviewFilteredUsers.slice(0, 6).map((u) => (
                           <tr key={u.id} className="hover:bg-[#1f1f1f] transition-colors">
                             <td className="p-2.5">
                               <div className="font-semibold text-[#e4e7ec] truncate max-w-[160px]">
@@ -1505,7 +1658,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                           </td>
                         </tr>
                       ) : (
-                        paidUserRows.slice(0, 7).map((row) => (
+                        paidUserRows.slice(0, 6).map((row) => (
                           <tr key={row.key} className="hover:bg-[#1f1f1f] transition-colors">
                             <td className="p-2.5">
                               <div className="font-semibold text-[#e4e7ec] truncate max-w-[160px]">
@@ -1564,7 +1717,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                   <p className="text-xs text-[#9ca3af] py-4 text-center">No transactions recorded yet.</p>
                 ) : (
                   <div className="space-y-2">
-                    {paymentsList.slice(0, 5).map((pay) => (
+                    {paymentsList.slice(0, 6).map((pay) => (
                       <div
                         key={pay.id}
                         className="p-2.5 rounded-xl bg-[#131417] border border-[#24262c] flex items-center justify-between gap-3 text-xs"
@@ -1615,7 +1768,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                   <p className="text-xs text-[#9ca3af] py-4 text-center">No inquiries received yet.</p>
                 ) : (
                   <div className="space-y-2">
-                    {inquiriesList.slice(0, 5).map((inq) => (
+                    {inquiriesList.slice(0, 6).map((inq) => (
                       <button
                         key={inq.id}
                         type="button"
@@ -1655,7 +1808,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
 
       {/* ================= TAB 1: PLANS MANAGEMENT ================= */}
       {activeAdminTab === 'plans' && (
-        <div className="space-y-4">
+        <div className="max-w-5xl mx-auto space-y-5">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-[#e4e7ec] font-display">
               Subscription Tiers ({plans.length} Total)
@@ -1682,7 +1835,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
             </Button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {plans.map((plan) => (
               <Card
                 key={plan.id}
@@ -1749,6 +1902,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
 
                 <div className="pt-3 border-t border-[#282828] flex items-center justify-between">
                   <button
+                    type="button"
                     onClick={() => {
                       setEditingPlan(plan);
                       setPlanForm({
@@ -1770,7 +1924,8 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                   </button>
 
                   <button
-                    onClick={() => handleDeletePlan(plan.id)}
+                    type="button"
+                    onClick={() => setPlanToDelete(plan)}
                     className="flex items-center gap-1 text-xs text-red-400 hover:text-red-300 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -1800,7 +1955,10 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                 type="text"
                 placeholder="Search creator by name or email..."
                 value={userSearch}
-                onChange={(e) => setUserSearch(e.target.value)}
+                onChange={(e) => {
+                  setUserSearch(e.target.value);
+                  setUsersPage(1);
+                }}
                 className="pl-9"
               />
             </div>
@@ -1811,7 +1969,10 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                 ariaLabel="Filter users by status"
                 size="md"
                 value={userStatusFilter}
-                onChange={(val) => setUserStatusFilter(val as any)}
+                onChange={(val) => {
+                  setUserStatusFilter(val as any);
+                  setUsersPage(1);
+                }}
                 className="w-40"
                 options={[
                   { value: 'all', label: 'All Statuses' },
@@ -1822,7 +1983,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
             </div>
           </div>
 
-          <div className="border border-[#282828] rounded-xl overflow-hidden">
+          <div className="border border-[#282828] rounded-xl overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#121212] text-[#9ca3af] border-b border-[#282828]">
                 <tr>
@@ -1841,7 +2002,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  filteredUsers.map((u) => {
+                  paginatedUsers.map((u) => {
                     return (
                       <tr key={u.id} className="hover:bg-[#1f1f1f] transition-colors">
                         <td className="p-3">
@@ -1864,27 +2025,32 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                           </div>
                         </td>
                         <td className="p-3">
-                          <span className={`text-xs font-medium ${u.status === 'active' ? 'text-[#3fb970]' : 'text-red-400'}`}>
-                            {u.status === 'active' ? 'Active' : 'Suspended'}
-                          </span>
+                          <Select
+                            ariaLabel={`Account status for ${u.name}`}
+                            size="compact"
+                            value={u.status === 'active' ? 'active' : 'suspended'}
+                            onChange={(val) =>
+                              handleSetUserStatus(u, val as 'active' | 'suspended')
+                            }
+                            className="w-32"
+                            triggerClassName={
+                              u.status === 'active'
+                                ? 'border-[#1db954]/35 bg-[#1db954]/10 text-[#3fb970]'
+                                : 'border-rose-500/35 bg-rose-500/10 text-rose-300'
+                            }
+                            options={[
+                              { value: 'active', label: 'Active' },
+                              { value: 'suspended', label: 'Suspended' },
+                            ]}
+                          />
                         </td>
-                        <td className="p-3 text-right space-x-2">
+                        <td className="p-3 text-right">
                           <button
+                            type="button"
                             onClick={() => setSelectedUserForCredit(u)}
                             className="px-3 py-1 bg-[#1db954]/15 hover:bg-[#1db954]/25 text-[#4cc37c] rounded-full text-xs font-medium transition-colors cursor-pointer"
                           >
                             + Add Credits
-                          </button>
-
-                          <button
-                            onClick={() => handleToggleUserStatus(u)}
-                            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                              u.status === 'active'
-                                ? 'bg-red-950/60 text-red-300 hover:bg-red-900/60'
-                                : 'bg-[#1db954]/15 text-[#4cc37c] hover:bg-[#1db954]/25'
-                            }`}
-                          >
-                            {u.status === 'active' ? 'Suspend' : 'Activate'}
                           </button>
                         </td>
                       </tr>
@@ -1894,17 +2060,44 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
               </tbody>
             </table>
           </div>
+
+          <PaginationControls
+            currentPage={usersPage}
+            totalItems={filteredUsers.length}
+            onPageChange={setUsersPage}
+          />
         </div>
       )}
 
       {/* ================= TAB 3: SUBSCRIPTIONS ================= */}
       {activeAdminTab === 'subscriptions' && (
         <div className="bg-[#181818] border border-[#282828] rounded-2xl p-6 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#e4e7ec] font-display">
-            Active Subscriptions ({subscriptionsList.length} Total)
-          </h3>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#282828]">
+            <div>
+              <h3 className="text-sm font-bold text-[#e4e7ec] font-display">
+                Active Subscriptions ({subscriptionsList.length} Total)
+              </h3>
+              <span className="text-xs text-[#9ca3af]">
+                Search and inspect subscriber plans, renewal cycles, and billing status
+              </span>
+            </div>
 
-          <div className="border border-[#282828] rounded-xl overflow-hidden">
+            <div className="relative w-full sm:w-80">
+              <Search className="w-4 h-4 text-[#6f7682] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Input
+                type="text"
+                placeholder="Search subscriber, email, plan, status..."
+                value={subscriptionSearch}
+                onChange={(e) => {
+                  setSubscriptionSearch(e.target.value);
+                  setSubscriptionsPage(1);
+                }}
+                className="pl-9"
+              />
+            </div>
+          </div>
+
+          <div className="border border-[#282828] rounded-xl overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#121212] text-[#9ca3af] border-b border-[#282828]">
                 <tr>
@@ -1917,41 +2110,76 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#282828]">
-                {subscriptionsList.map((sub) => (
-                  <tr key={sub.id} className="hover:bg-[#1f1f1f] transition-colors">
-                    <td className="p-3">
-                      <div className="font-semibold text-[#e4e7ec]">{sub.userName || 'Subscriber'}</div>
-                      <div className="text-xs text-[#9ca3af] font-mono">{sub.userEmail}</div>
-                    </td>
-                    <td className="p-3 font-semibold text-purple-300">{sub.planName}</td>
-                    <td className="p-3 uppercase font-mono text-[#9ca3af]">{sub.billingCycle}</td>
-                    <td className="p-3 font-mono tabular-nums font-bold text-[#e4e7ec]">
-                      ${sub.amount} {sub.currency}
-                    </td>
-                    <td className="p-3 font-mono tabular-nums text-[#9ca3af]">
-                      {new Date(sub.currentPeriodEnd).toLocaleDateString()}
-                    </td>
-                    <td className="p-3">
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-[#1db954]/10 text-[#3fb970] border border-[#1db954]/20">
-                        {sub.status}
-                      </span>
+                {filteredSubscriptions.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="p-6 text-center text-[#9ca3af]">
+                      No subscriptions found matching your search.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  paginatedSubscriptions.map((sub) => (
+                    <tr key={sub.id} className="hover:bg-[#1f1f1f] transition-colors">
+                      <td className="p-3">
+                        <div className="font-semibold text-[#e4e7ec]">{sub.userName || 'Subscriber'}</div>
+                        <div className="text-xs text-[#9ca3af] font-mono">{sub.userEmail}</div>
+                      </td>
+                      <td className="p-3 font-semibold text-purple-300">{sub.planName}</td>
+                      <td className="p-3 uppercase font-mono text-[#9ca3af]">{sub.billingCycle}</td>
+                      <td className="p-3 font-mono tabular-nums font-bold text-[#e4e7ec]">
+                        ${sub.amount} {sub.currency}
+                      </td>
+                      <td className="p-3 font-mono tabular-nums text-[#9ca3af]">
+                        {new Date(sub.currentPeriodEnd).toLocaleDateString()}
+                      </td>
+                      <td className="p-3">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-[#1db954]/10 text-[#3fb970] border border-[#1db954]/20">
+                          {sub.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
+
+          <PaginationControls
+            currentPage={subscriptionsPage}
+            totalItems={filteredSubscriptions.length}
+            onPageChange={setSubscriptionsPage}
+          />
         </div>
       )}
 
       {/* ================= TAB 4: PAYMENTS & INVOICES ================= */}
       {activeAdminTab === 'payments' && (
         <div className="bg-[#181818] border border-[#282828] rounded-2xl p-6 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#e4e7ec] font-display">
-            Transaction Ledger & Invoices ({paymentsList.length} Total)
-          </h3>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#282828]">
+            <div>
+              <h3 className="text-sm font-bold text-[#e4e7ec] font-display">
+                Transaction Ledger & Invoices ({paymentsList.length} Total)
+              </h3>
+              <span className="text-xs text-[#9ca3af]">
+                Filter invoices by reference ID, customer email, plan, or gateway
+              </span>
+            </div>
 
-          <div className="border border-[#282828] rounded-xl overflow-hidden">
+            <div className="relative w-full sm:w-80">
+              <Search className="w-4 h-4 text-[#6f7682] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Input
+                type="text"
+                placeholder="Search txn ID, customer email, gateway..."
+                value={paymentSearch}
+                onChange={(e) => {
+                  setPaymentSearch(e.target.value);
+                  setPaymentsPage(1);
+                }}
+                className="pl-9"
+              />
+            </div>
+          </div>
+
+          <div className="border border-[#282828] rounded-xl overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#121212] text-[#9ca3af] border-b border-[#282828]">
                 <tr>
@@ -1965,32 +2193,46 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#282828]">
-                {paymentsList.map((pay) => (
-                  <tr key={pay.id} className="hover:bg-[#1f1f1f] transition-colors">
-                    <td className="p-3 font-mono text-[#d0d5dd] font-semibold">{pay.transactionId}</td>
-                    <td className="p-3 text-[#d0d5dd]">{pay.userEmail}</td>
-                    <td className="p-3 font-medium text-[#d0d5dd]">{pay.planName}</td>
-                    <td className="p-3 uppercase font-mono font-bold text-amber-400">{pay.method}</td>
-                    <td className="p-3 font-mono tabular-nums font-bold text-[#e4e7ec]">${pay.amount}</td>
-                    <td className="p-3 font-mono tabular-nums text-[#9ca3af]">
-                      {new Date(pay.createdAt).toLocaleDateString()}
-                    </td>
-                    <td className="p-3">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${
-                          pay.status === 'paid'
-                            ? 'bg-[#1db954]/10 text-[#3fb970] border border-[#1db954]/20'
-                            : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                        }`}
-                      >
-                        {pay.status}
-                      </span>
+                {filteredPayments.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-6 text-center text-[#9ca3af]">
+                      No payment invoices found matching your search.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  paginatedPayments.map((pay) => (
+                    <tr key={pay.id} className="hover:bg-[#1f1f1f] transition-colors">
+                      <td className="p-3 font-mono text-[#d0d5dd] font-semibold">{pay.transactionId}</td>
+                      <td className="p-3 text-[#d0d5dd]">{pay.userEmail}</td>
+                      <td className="p-3 font-medium text-[#d0d5dd]">{pay.planName}</td>
+                      <td className="p-3 uppercase font-mono font-bold text-amber-400">{pay.method}</td>
+                      <td className="p-3 font-mono tabular-nums font-bold text-[#e4e7ec]">${pay.amount}</td>
+                      <td className="p-3 font-mono tabular-nums text-[#9ca3af]">
+                        {new Date(pay.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="p-3">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${
+                            pay.status === 'paid'
+                              ? 'bg-[#1db954]/10 text-[#3fb970] border border-[#1db954]/20'
+                              : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                          }`}
+                        >
+                          {pay.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
+
+          <PaginationControls
+            currentPage={paymentsPage}
+            totalItems={filteredPayments.length}
+            onPageChange={setPaymentsPage}
+          />
         </div>
       )}
 
@@ -2024,7 +2266,10 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                   <button
                     key={pill.id}
                     type="button"
-                    onClick={() => setInquiryStatusFilter(pill.id)}
+                    onClick={() => {
+                      setInquiryStatusFilter(pill.id);
+                      setInquiriesPage(1);
+                    }}
                     className={`px-3 py-1 rounded-full border transition-colors flex items-center gap-1.5 cursor-pointer ${
                       active
                         ? 'bg-[#282828] border-[#3c3c3c] text-[#e4e7ec] font-semibold'
@@ -2055,7 +2300,10 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                 type="text"
                 placeholder="Search inquiries by sender name, email, subject, or message..."
                 value={inquirySearch}
-                onChange={(e) => setInquirySearch(e.target.value)}
+                onChange={(e) => {
+                  setInquirySearch(e.target.value);
+                  setInquiriesPage(1);
+                }}
                 className="pl-9 bg-[#121212] border-[#282828]"
               />
             </div>
@@ -2085,9 +2333,10 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              {/* Left Column: Inquiry List */}
-              <div className="lg:col-span-5 border border-[#282828] rounded-xl bg-[#121212] divide-y divide-[#282828] max-h-[600px] overflow-y-auto">
-                {filteredInquiries.map((inq) => {
+              {/* Left Column: Paginated Inquiry List */}
+              <div className="lg:col-span-5 space-y-3">
+                <div className="border border-[#282828] rounded-xl bg-[#121212] divide-y divide-[#282828] max-h-[600px] overflow-y-auto">
+                  {paginatedInquiries.map((inq) => {
                   const isSelected = selectedInquiry?.id === inq.id;
                   const statusBadge =
                     inq.status === 'unread'
@@ -2154,6 +2403,13 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                     </button>
                   );
                 })}
+                </div>
+                <PaginationControls
+                  compact
+                  currentPage={inquiriesPage}
+                  totalItems={filteredInquiries.length}
+                  onPageChange={setInquiriesPage}
+                />
               </div>
 
               {/* Right Column: Selected Inquiry Detail & Triage */}
@@ -2704,6 +2960,76 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Plan Delete Warning Confirmation Modal */}
+      {planToDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
+          onClick={() => !isDeletingPlan && setPlanToDelete(null)}
+        >
+          <div
+            className="bg-[#181818] border border-rose-500/30 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl p-6 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-[#e4e7ec] font-display">
+                  Delete Subscription Plan?
+                </h3>
+                <p className="text-xs text-[#9ca3af] leading-relaxed">
+                  You are about to permanently remove{' '}
+                  <span className="font-semibold text-[#e4e7ec]">{planToDelete.name}</span>{' '}
+                  (<span className="font-mono text-purple-300">{planToDelete.id}</span>). This action cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[#121212] border border-[#282828] flex items-center justify-between text-xs">
+              <div>
+                <div className="font-semibold text-[#e4e7ec]">{planToDelete.name}</div>
+                <div className="text-[#9ca3af] mt-0.5 font-mono">
+                  {planToDelete.creditsGranted} audio mins · {planToDelete.interval}
+                </div>
+              </div>
+              <div className="font-mono font-bold text-sm text-[#e4e7ec]">
+                ${planToDelete.priceUsd}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#24262c]">
+              <button
+                type="button"
+                disabled={isDeletingPlan}
+                onClick={() => setPlanToDelete(null)}
+                className="px-4 py-2 bg-[#242424] hover:bg-[#303030] disabled:opacity-50 text-[#d0d5dd] text-xs font-semibold rounded-full transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingPlan}
+                onClick={() => handleDeletePlan(planToDelete.id)}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-bold rounded-full transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                {isDeletingPlan ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Yes, Delete Plan</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}
