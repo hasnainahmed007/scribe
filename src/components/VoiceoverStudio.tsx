@@ -1848,7 +1848,7 @@ export const VoiceoverStudio: React.FC<VoiceoverStudioProps> = ({
       {/* VIEW 2: VOICE CLONING STUDIO                                              */}
       {/* ========================================================================= */}
       {activeSubTab === 'clone' && (
-        <div className="max-w-3xl mx-auto space-y-6">
+        <div className="w-full space-y-6">
           <Card className="p-6 bg-[#181818] border-[#282828] space-y-6">
             <div>
               <h2 className="text-lg font-semibold text-[#e4e7ec] tracking-tight font-display">
@@ -1859,102 +1859,103 @@ export const VoiceoverStudio: React.FC<VoiceoverStudioProps> = ({
               </p>
             </div>
 
-            {/* Voice Sample Source (Record Mic or Upload File) */}
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+              {/* Voice Sample Source (Record Mic or Upload File) */}
+              <div className="xl:col-span-5 space-y-3">
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Live Microphone Recorder Box */}
-                <div
-                  className={`p-4 rounded-xl border flex flex-col items-center justify-center text-center gap-3 transition-all ${
-                    isRecording
-                      ? 'bg-rose-500/10 border-rose-500/45'
-                      : 'bg-[#121212] border-[#282828]'
-                  }`}
-                >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Live Microphone Recorder Box */}
                   <div
-                    className={`w-12 h-12 rounded-full flex items-center justify-center ${
-                      isRecording ? 'bg-rose-500 text-[#e4e7ec] animate-pulse' : 'bg-[#24272c] text-[#34a866]'
+                    className={`p-4 rounded-xl border flex flex-col items-center justify-center text-center gap-3 transition-all ${
+                      isRecording
+                        ? 'bg-rose-500/10 border-rose-500/45'
+                        : 'bg-[#121212] border-[#282828]'
                     }`}
                   >
-                    <Mic className="w-6 h-6" />
+                    <div
+                      className={`w-12 h-12 rounded-full flex items-center justify-center ${
+                        isRecording ? 'bg-rose-500 text-[#e4e7ec] animate-pulse' : 'bg-[#24272c] text-[#34a866]'
+                      }`}
+                    >
+                      <Mic className="w-6 h-6" />
+                    </div>
+
+                    <div>
+                      <h4 className="text-sm font-semibold text-[#e4e7ec]">
+                        {isRecording ? `Recording... (${recordingSeconds}s)` : 'Record from Microphone'}
+                      </h4>
+                      <p className="text-[11px] text-[#6f7682] mt-0.5">
+                        Read aloud in natural speaking cadence
+                      </p>
+                    </div>
+
+                    {isRecording ? (
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={stopRecording}
+                        className="text-xs gap-1.5"
+                      >
+                        <MicOff className="w-3.5 h-3.5" />
+                        <span>Stop Recording</span>
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={startRecording}
+                        className="text-xs gap-1.5 border-[#34373f] text-[#4cc37c] hover:bg-[#24272c]"
+                      >
+                        <Mic className="w-3.5 h-3.5" />
+                        <span>Start Voice Recording</span>
+                      </Button>
+                    )}
                   </div>
 
-                  <div>
-                    <h4 className="text-sm font-semibold text-[#e4e7ec]">
-                      {isRecording ? `Recording... (${recordingSeconds}s)` : 'Record from Microphone'}
-                    </h4>
-                    <p className="text-[11px] text-[#6f7682] mt-0.5">
-                      Read aloud in natural speaking cadence
-                    </p>
-                  </div>
+                  {/* File Upload Box */}
+                  <div className="p-4 rounded-xl border bg-[#121212] border-[#282828] flex flex-col items-center justify-center text-center gap-3">
+                    <div className="w-12 h-12 rounded-full bg-[#24272c] text-blue-400/90 flex items-center justify-center">
+                      <Upload className="w-6 h-6" />
+                    </div>
 
-                  {isRecording ? (
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={stopRecording}
-                      className="text-xs gap-1.5"
-                    >
-                      <MicOff className="w-3.5 h-3.5" />
-                      <span>Stop Recording</span>
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={startRecording}
-                      className="text-xs gap-1.5 border-[#34373f] text-[#4cc37c] hover:bg-[#24272c]"
-                    >
-                      <Mic className="w-3.5 h-3.5" />
-                      <span>Start Voice Recording</span>
-                    </Button>
-                  )}
+                    <div>
+                      <h4 className="text-sm font-semibold text-[#e4e7ec]">Upload Audio Sample</h4>
+                      <p className="text-[11px] text-[#6f7682] mt-0.5">
+                        WAV, MP3, OGG, or M4A audio file
+                      </p>
+                    </div>
+
+                    <label className="cursor-pointer">
+                      <input
+                        type="file"
+                        accept="audio/*"
+                        onChange={handleVoiceFileUpload}
+                        className="hidden"
+                      />
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#34373f] text-[#d0d5dd] hover:bg-[#24272c] transition-colors">
+                        <FolderOpen className="w-3.5 h-3.5" />
+                        <span>Choose Audio File</span>
+                      </span>
+                    </label>
+                  </div>
                 </div>
 
-                {/* File Upload Box */}
-                <div className="p-4 rounded-xl border bg-[#121212] border-[#282828] flex flex-col items-center justify-center text-center gap-3">
-                  <div className="w-12 h-12 rounded-full bg-[#24272c] text-blue-400/90 flex items-center justify-center">
-                    <Upload className="w-6 h-6" />
+                {/* Sample Audio Player Preview */}
+                {cloneAudioUrl && (
+                  <div className="p-3 bg-[#202422] rounded-xl border border-[#1db954]/30 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-[#3fb970]" />
+                      <span className="text-xs font-semibold text-[#e4e7ec]">
+                        Sample Captured (~{cloneDuration || 15}s)
+                      </span>
+                    </div>
+                    <audio controls src={cloneAudioUrl} className="h-8 max-w-[200px]" />
                   </div>
-
-                  <div>
-                    <h4 className="text-sm font-semibold text-[#e4e7ec]">Upload Audio Sample</h4>
-                    <p className="text-[11px] text-[#6f7682] mt-0.5">
-                      WAV, MP3, OGG, or M4A audio file
-                    </p>
-                  </div>
-
-                  <label className="cursor-pointer">
-                    <input
-                      type="file"
-                      accept="audio/*"
-                      onChange={handleVoiceFileUpload}
-                      className="hidden"
-                    />
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#34373f] text-[#d0d5dd] hover:bg-[#24272c] transition-colors">
-                      <FolderOpen className="w-3.5 h-3.5" />
-                      <span>Choose Audio File</span>
-                    </span>
-                  </label>
-                </div>
+                )}
               </div>
 
-              {/* Sample Audio Player Preview */}
-              {cloneAudioUrl && (
-                <div className="p-3 bg-[#202422] rounded-xl border border-[#1db954]/30 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#3fb970]" />
-                    <span className="text-xs font-semibold text-[#e4e7ec]">
-                      Sample Captured (~{cloneDuration || 15}s)
-                    </span>
-                  </div>
-                  <audio controls src={cloneAudioUrl} className="h-8 max-w-[200px]" />
-                </div>
-              )}
-            </div>
-
-            {/* Voice Profile Information */}
-            <div className="space-y-4 pt-4 border-t border-[#282828]">
+              {/* Voice Profile Information */}
+              <div className="xl:col-span-7 space-y-4 pt-4 xl:pt-0 border-t xl:border-t-0 xl:border-l border-[#282828] xl:pl-6">
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
@@ -2073,6 +2074,7 @@ export const VoiceoverStudio: React.FC<VoiceoverStudioProps> = ({
                   )}
                 </Button>
               </div>
+              </div>
             </div>
           </Card>
         </div>
@@ -2082,7 +2084,7 @@ export const VoiceoverStudio: React.FC<VoiceoverStudioProps> = ({
       {/* VIEW 3: LIVE MICROPHONE RECORDER & EXPORTER                                */}
       {/* ========================================================================= */}
       {activeSubTab === 'record' && (
-        <div className="max-w-2xl mx-auto space-y-6">
+        <div className="w-full space-y-6">
           <Card className="p-6 bg-[#181818] border-[#282828] text-center space-y-6">
             <div>
               <h2 className="text-lg font-semibold text-[#e4e7ec] tracking-tight font-display">

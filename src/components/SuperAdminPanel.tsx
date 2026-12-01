@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   ShieldCheck,
   Package,
@@ -23,6 +23,14 @@ import {
   Clock,
   Save,
   ExternalLink,
+  PanelLeftClose,
+  PanelLeftOpen,
+  LayoutDashboard,
+  ArrowUpRight,
+  Crown,
+  Activity,
+  BarChart3,
+  AlertTriangle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -43,6 +51,7 @@ import { Badge } from './ui/badge';
 import { adminPlanCreateSchema, policyUpdateSchema, formatZodFieldErrors } from '../schemas/validation';
 import { Input } from './ui/input';
 import { Select } from './ui/Select';
+import { Tooltip } from './ui/Tooltip';
 
 const AVAILABLE_MODULES: { id: PlanModule; label: string; desc: string }[] = [
   { id: 'subtitles_editor', label: 'Subtitles & Waveform Editor', desc: 'Timestamped Bengali subtitle editor' },
@@ -53,9 +62,30 @@ const AVAILABLE_MODULES: { id: PlanModule; label: string; desc: string }[] = [
   { id: 'batch_processing', label: 'Batch Transcription', desc: 'Multi-file queued audio processing' },
 ];
 
-export const SuperAdminPanel: React.FC = () => {
+type AdminTabId =
+  | 'overview'
+  | 'plans'
+  | 'users'
+  | 'subscriptions'
+  | 'payments'
+  | 'inquiries'
+  | 'policies';
+
+interface SuperAdminPanelProps {
+  isMobileSidebarOpen?: boolean;
+  onCloseMobileSidebar?: () => void;
+}
+
+export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
+  isMobileSidebarOpen = false,
+  onCloseMobileSidebar,
+}) => {
   const { token } = useAuth();
-  const [activeAdminTab, setActiveAdminTab] = useState<'plans' | 'users' | 'subscriptions' | 'payments' | 'inquiries' | 'policies'>('plans');
+  const [activeAdminTab, setActiveAdminTab] = useState<AdminTabId>('overview');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [overviewChartMetric, setOverviewChartMetric] = useState<'revenue' | 'signups'>('revenue');
+  const [overviewUserFilter, setOverviewUserFilter] = useState<'all' | 'active' | 'low_credits'>('all');
+  const [hoveredChartIdx, setHoveredChartIdx] = useState<number | null>(null);
 
   // Data States
   const [plans, setPlans] = useState<SaaSPlan[]>([]);
@@ -487,174 +517,1141 @@ export const SuperAdminPanel: React.FC = () => {
     return matchesSearch && matchesStatus;
   });
 
-  return (
-    <div className="space-y-6">
-      {/* Header & KPI Bar */}
-      <div className="bg-[#181818] border border-[#282828] rounded-2xl p-6 shadow-xl relative overflow-hidden">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-[#282828]">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center border border-purple-500/30">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg font-bold text-[#e4e7ec] font-display">
-                  SuperAdmin Control Center
-                </h2>
-              </div>
-              <p className="text-xs text-[#9ca3af] mt-0.5">
-                Manage subscription plans, user audio minute credits, subscriptions, and payment invoices.
-              </p>
+  // Derived Overview Metrics & Lists (100% from real DB records)
+  const paidPayments = useMemo(
+    () => paymentsList.filter((p) => p.status === 'paid'),
+    [paymentsList]
+  );
+
+  const activeUsersCount = useMemo(
+    () => creatorUsers.filter((u) => u.status === 'active').length,
+    [creatorUsers]
+  );
+  const suspendedUsersCount = creatorUsers.length - activeUsersCount;
+  const lowCreditUsersCount = useMemo(
+    () => creatorUsers.filter((u) => u.creditsRemaining <= 5).length,
+    [creatorUsers]
+  );
+
+  const totalMinutesAllocated = useMemo(
+    () => creatorUsers.reduce((sum, u) => sum + (u.creditsTotal || 0), 0),
+    [creatorUsers]
+  );
+  const totalMinutesRemaining = useMemo(
+    () => creatorUsers.reduce((sum, u) => sum + (u.creditsRemaining || 0), 0),
+    [creatorUsers]
+  );
+  const totalMinutesUsed = useMemo(
+    () =>
+      creatorUsers.reduce(
+        (sum, u) =>
+          sum + (u.creditsUsed ?? Math.max(0, (u.creditsTotal || 0) - (u.creditsRemaining || 0))),
+        0
+      ),
+    [creatorUsers]
+  );
+  const creditUtilizationPct =
+    totalMinutesAllocated > 0
+      ? Math.min(100, Math.round((totalMinutesUsed / totalMinutesAllocated) * 100))
+      : 0;
+
+  const paidUserRows = useMemo(() => {
+    const activeSubByUserId = new Map<number, SaaSSubscription>();
+    subscriptionsList.forEach((s) => {
+      const existing = activeSubByUserId.get(s.userId);
+      if (!existing || s.status === 'active') {
+        activeSubByUserId.set(s.userId, s);
+      }
+    });
+
+    const paidTotalByUserId = new Map<number, number>();
+    const paidTotalByEmail = new Map<string, number>();
+    paidPayments.forEach((p) => {
+      paidTotalByUserId.set(p.userId, (paidTotalByUserId.get(p.userId) || 0) + (p.amount || 0));
+      if (p.userEmail) {
+        const key = p.userEmail.toLowerCase();
+        paidTotalByEmail.set(key, (paidTotalByEmail.get(key) || 0) + (p.amount || 0));
+      }
+    });
+
+    const rows: Array<{
+      key: string;
+      name: string;
+      email: string;
+      planName: string;
+      billingCycle: string;
+      amount: number;
+      status: string;
+      renewalDate?: string;
+      lifetimePaid: number;
+      creditsRemaining: number;
+    }> = [];
+
+    const seenEmails = new Set<string>();
+
+    subscriptionsList.forEach((sub) => {
+      const matchedUser = creatorUsers.find((u) => u.id === sub.userId || u.email === sub.userEmail);
+      const email = sub.userEmail || matchedUser?.email || '';
+      if (email) seenEmails.add(email.toLowerCase());
+      rows.push({
+        key: `sub-${sub.id}`,
+        name: sub.userName || matchedUser?.name || 'Subscriber',
+        email,
+        planName: sub.planName,
+        billingCycle: sub.billingCycle,
+        amount: sub.amount,
+        status: sub.status,
+        renewalDate: sub.currentPeriodEnd,
+        lifetimePaid:
+          paidTotalByUserId.get(sub.userId) ||
+          (email ? paidTotalByEmail.get(email.toLowerCase()) || 0 : 0) ||
+          sub.amount,
+        creditsRemaining: matchedUser?.creditsRemaining ?? 0,
+      });
+    });
+
+    creatorUsers.forEach((u) => {
+      const emailLower = (u.email || '').toLowerCase();
+      const isFreePlan =
+        !u.planId ||
+        u.planId.toLowerCase().includes('free') ||
+        (u.planName || '').toLowerCase() === 'free';
+      if (!isFreePlan && !seenEmails.has(emailLower)) {
+        const matchedPlan = plans.find((p) => p.id === u.planId || p.name === u.planName);
+        rows.push({
+          key: `user-${u.id}`,
+          name: u.name,
+          email: u.email,
+          planName: u.planName,
+          billingCycle: matchedPlan?.interval || 'monthly',
+          amount: matchedPlan?.priceUsd || 0,
+          status: u.status,
+          lifetimePaid:
+            paidTotalByUserId.get(u.id) || paidTotalByEmail.get(emailLower) || 0,
+          creditsRemaining: u.creditsRemaining,
+        });
+      }
+    });
+
+    return rows;
+  }, [subscriptionsList, creatorUsers, paidPayments, plans]);
+
+  const paidSubscribersCount = Math.max(
+    analytics.activeSubscribersCount,
+    paidUserRows.filter((r) => r.status === 'active').length
+  );
+  const freeUsersCount = Math.max(0, creatorUsers.length - paidUserRows.length);
+  const paidConversionRate =
+    creatorUsers.length > 0
+      ? Math.min(100, Math.round((paidSubscribersCount / creatorUsers.length) * 100))
+      : 0;
+  const arpu = paidSubscribersCount > 0 ? analytics.mrr / paidSubscribersCount : 0;
+  const paymentSuccessRate =
+    paymentsList.length > 0 ? Math.round((paidPayments.length / paymentsList.length) * 100) : 100;
+
+  const overviewFilteredUsers = useMemo(() => {
+    const sorted = [...creatorUsers].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    if (overviewUserFilter === 'active') return sorted.filter((u) => u.status === 'active');
+    if (overviewUserFilter === 'low_credits') return sorted.filter((u) => u.creditsRemaining <= 5);
+    return sorted;
+  }, [creatorUsers, overviewUserFilter]);
+
+  const timelineBuckets = useMemo(() => {
+    const allDates = [
+      ...paymentsList.map((p) => new Date(p.createdAt)),
+      ...creatorUsers.map((u) => new Date(u.createdAt)),
+    ].filter((d) => !Number.isNaN(d.getTime()));
+
+    const distinctMonths = new Set(
+      allDates.map((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)
+    );
+    const useMonthly = distinctMonths.size > 1;
+
+    const bucketMap = new Map<
+      string,
+      { label: string; sortKey: number; revenue: number; payments: number; signups: number }
+    >();
+
+    const getBucketInfo = (d: Date) => {
+      if (useMonthly) {
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const label = d.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
+        const sortKey = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+        return { key, label, sortKey };
+      }
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+        d.getDate()
+      ).padStart(2, '0')}`;
+      const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const sortKey = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      return { key, label, sortKey };
+    };
+
+    paidPayments.forEach((p) => {
+      const d = new Date(p.createdAt);
+      if (Number.isNaN(d.getTime())) return;
+      const { key, label, sortKey } = getBucketInfo(d);
+      const cur = bucketMap.get(key) || { label, sortKey, revenue: 0, payments: 0, signups: 0 };
+      cur.revenue += p.amount || 0;
+      cur.payments += 1;
+      bucketMap.set(key, cur);
+    });
+
+    creatorUsers.forEach((u) => {
+      const d = new Date(u.createdAt);
+      if (Number.isNaN(d.getTime())) return;
+      const { key, label, sortKey } = getBucketInfo(d);
+      const cur = bucketMap.get(key) || { label, sortKey, revenue: 0, payments: 0, signups: 0 };
+      cur.signups += 1;
+      bucketMap.set(key, cur);
+    });
+
+    return Array.from(bucketMap.values())
+      .sort((a, b) => a.sortKey - b.sortKey)
+      .slice(-8);
+  }, [paymentsList, paidPayments, creatorUsers]);
+
+  const planBreakdown = useMemo(() => {
+    const counts = new Map<string, { name: string; users: number; mrr: number }>();
+    plans.forEach((pl) => {
+      counts.set(pl.name, { name: pl.name, users: 0, mrr: 0 });
+    });
+
+    creatorUsers.forEach((u) => {
+      const label = u.planName || 'Free Starter';
+      const entry = counts.get(label) || { name: label, users: 0, mrr: 0 };
+      entry.users += 1;
+      const matchedPlan = plans.find((pl) => pl.id === u.planId || pl.name === u.planName);
+      if (matchedPlan && matchedPlan.priceUsd > 0) {
+        entry.mrr += matchedPlan.priceUsd;
+      }
+      counts.set(label, entry);
+    });
+
+    const total = Math.max(1, creatorUsers.length);
+    return Array.from(counts.values())
+      .map((item) => ({
+        ...item,
+        sharePct: Math.round((item.users / total) * 100),
+      }))
+      .sort((a, b) => b.users - a.users);
+  }, [plans, creatorUsers]);
+
+  const gatewayBreakdown = useMemo(() => {
+    const map = new Map<string, { method: string; count: number; volume: number }>();
+    paidPayments.forEach((p) => {
+      const key = (p.method || 'card').toUpperCase();
+      const cur = map.get(key) || { method: key, count: 0, volume: 0 };
+      cur.count += 1;
+      cur.volume += p.amount || 0;
+      map.set(key, cur);
+    });
+    const totalVol = Math.max(
+      1,
+      Array.from(map.values()).reduce((sum, g) => sum + g.volume, 0)
+    );
+    return Array.from(map.values())
+      .map((g) => ({
+        ...g,
+        sharePct: Math.round((g.volume / totalVol) * 100),
+      }))
+      .sort((a, b) => b.volume - a.volume);
+  }, [paidPayments]);
+
+  const adminNavItems: Array<{
+    id: AdminTabId;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+  }> = [
+    {
+      id: 'overview',
+      label: 'Overview',
+      icon: <LayoutDashboard className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'plans',
+      label: 'Plans Management',
+      icon: <Package className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'users',
+      label: 'Users & Audio Credits',
+      icon: <Users className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'subscriptions',
+      label: 'Subscriptions',
+      icon: <CreditCard className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'payments',
+      label: 'Payments & Ledger',
+      icon: <Receipt className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'inquiries',
+      label: 'User Inquiries',
+      icon: <Inbox className="w-4 h-4 shrink-0" />,
+      badge: inquiryCounts.unread > 0 ? inquiryCounts.unread : undefined,
+    },
+    {
+      id: 'policies',
+      label: 'Legal & Policies',
+      icon: <FileText className="w-4 h-4 shrink-0" />,
+    },
+  ];
+
+  const handleSelectAdminTab = (tab: AdminTabId) => {
+    setActiveAdminTab(tab);
+    onCloseMobileSidebar?.();
+  };
+
+  const sidebarContent = (
+    <div className="flex flex-col h-full w-64 bg-[#141414] border-r border-[#282828] select-none">
+      {/* Desktop Collapse Header */}
+      <div className="hidden lg:flex px-3 pt-3 pb-1 items-center justify-between shrink-0">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6f7682] px-1">
+          Admin Center
+        </span>
+        <Tooltip content="Collapse sidebar" side="right">
+          <button
+            type="button"
+            onClick={() => setIsSidebarCollapsed(true)}
+            className="w-7 h-7 rounded-lg bg-[#1a1c22] hover:bg-[#242832] border border-[#2a2e39] text-[#9ca3af] hover:text-[#4cc37c] flex items-center justify-center transition-all cursor-pointer"
+            aria-label="Collapse admin sidebar"
+          >
+            <PanelLeftClose className="w-3.5 h-3.5" />
+          </button>
+        </Tooltip>
+      </div>
+
+      {/* Mobile Drawer Header */}
+      <div className="lg:hidden px-4 py-3 border-b border-[#282828] flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-2">
+          <div className="w-6 h-6 rounded-full bg-[#1db954] text-[#08100b] flex items-center justify-center font-bold text-xs">
+            S
+          </div>
+          <span className="text-sm font-semibold text-[#e4e7ec] font-display">SuperAdmin</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => onCloseMobileSidebar?.()}
+          className="p-1.5 text-[#9ca3af] hover:text-[#e4e7ec] rounded-lg hover:bg-[#282828] cursor-pointer"
+          aria-label="Close admin sidebar"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Left Vertical Section Navigation */}
+      <nav className="p-3 pt-2 space-y-1 flex-1 overflow-y-auto" aria-label="SuperAdmin Sections">
+        {adminNavItems.map((item) => {
+          const isActive = activeAdminTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleSelectAdminTab(item.id)}
+              className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                isActive
+                  ? 'bg-[#23262c] text-[#e4e7ec] border border-[#32363f]'
+                  : 'text-[#9ca3af] hover:text-[#e4e7ec] hover:bg-[#1c1e22] border border-transparent'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <span className={isActive ? 'text-[#3fb970]' : ''}>{item.icon}</span>
+                <span className="truncate">{item.label}</span>
+              </span>
+              {item.badge !== undefined && (
+                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-[#1db954]/20 text-[#3fb970] border border-[#1db954]/30 leading-none shrink-0">
+                  {item.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Bottom Compact Platform Snapshot */}
+      <div className="p-3 border-t border-[#24262c] shrink-0">
+        <div className="rounded-xl bg-[#18191d] border border-[#262930] px-3 py-2.5 flex items-center justify-between gap-2 text-xs">
+          <div className="min-w-0">
+            <div className="text-[11px] text-[#9ca3af]">Active Paid · MRR</div>
+            <div className="font-mono tabular-nums font-semibold text-[#e4e7ec] truncate mt-0.5">
+              {analytics.activeSubscribersCount} · ${analytics.mrr.toLocaleString()}
             </div>
           </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
+          <Tooltip content="Refresh admin data" side="right">
+            <button
+              type="button"
               onClick={fetchAdminData}
+              className="w-7 h-7 rounded-lg bg-[#202227] hover:bg-[#2a2d34] border border-[#30343d] text-[#9ca3af] hover:text-[#4cc37c] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+              aria-label="Refresh admin data"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              <span>Refresh Data</span>
-            </Button>
-          </div>
+            </button>
+          </Tooltip>
         </div>
+      </div>
+    </div>
+  );
 
-        {/* Action Notification */}
+  const collapsedRailContent = (
+    <div className="flex flex-col items-center h-full w-14 bg-[#141414] border-r border-[#282828] py-3 select-none">
+      <Tooltip content="Expand sidebar" side="right" tone="accent">
+        <button
+          type="button"
+          onClick={() => setIsSidebarCollapsed(false)}
+          className="w-9 h-9 rounded-xl bg-[#1a1c22] hover:bg-[#242832] border border-[#2a2e39] text-[#9ca3af] hover:text-[#4cc37c] flex items-center justify-center transition-all cursor-pointer mb-2"
+          aria-label="Expand admin sidebar"
+        >
+          <PanelLeftOpen className="w-4 h-4" />
+        </button>
+      </Tooltip>
+
+      <div className="w-7 border-t border-[#24262c] my-1.5 shrink-0" />
+
+      <nav className="flex-1 flex flex-col items-center gap-1.5 py-1.5" aria-label="Collapsed SuperAdmin Navigation">
+        {adminNavItems.map((item) => {
+          const isActive = activeAdminTab === item.id;
+          return (
+            <Tooltip
+              key={item.id}
+              content={item.label}
+              sublabel={item.badge ? `${item.badge} unread` : undefined}
+              side="right"
+              tone={isActive ? 'accent' : 'default'}
+            >
+              <button
+                type="button"
+                onClick={() => handleSelectAdminTab(item.id)}
+                aria-label={item.label}
+                className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-[#23262c] text-[#4cc37c] border border-[#32363f]'
+                    : 'text-[#9ca3af] hover:text-[#e4e7ec] hover:bg-[#1c1e22] border border-transparent'
+                }`}
+              >
+                {item.icon}
+                {item.badge !== undefined && (
+                  <span className="w-2 h-2 rounded-full bg-[#1db954] absolute top-1.5 right-1.5" />
+                )}
+              </button>
+            </Tooltip>
+          );
+        })}
+      </nav>
+
+      <Tooltip content="Refresh admin data" side="right">
+        <button
+          type="button"
+          onClick={fetchAdminData}
+          aria-label="Refresh admin data"
+          className="w-9 h-9 rounded-xl bg-[#181a1f] hover:bg-[#22252d] border border-[#2a2e38] text-[#9ca3af] hover:text-[#4cc37c] flex items-center justify-center cursor-pointer transition-colors"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+        </button>
+      </Tooltip>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-1 min-w-0">
+      {/* Desktop Collapsible Sticky Left Sidebar */}
+      <aside
+        className={`hidden lg:block shrink-0 sticky top-[57px] h-[calc(100vh-57px)] z-30 transition-[width] duration-200 ease-out overflow-hidden ${
+          isSidebarCollapsed ? 'w-14' : 'w-64'
+        }`}
+      >
+        {isSidebarCollapsed ? collapsedRailContent : sidebarContent}
+      </aside>
+
+      {/* Mobile Drawer Sidebar */}
+      {isMobileSidebarOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+            onClick={() => onCloseMobileSidebar?.()}
+          />
+          <aside className="relative w-72 max-w-[85vw] h-full z-10 shadow-2xl">
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+
+      {/* Main SuperAdmin Content Column */}
+      <main className="flex-1 min-w-0 w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Global Admin Action Notification */}
         {actionSuccess && (
-          <div className="mt-4 p-3 bg-[#132517] border border-[#1db954]/35 rounded-xl text-xs text-[#d0d5dd] flex items-center gap-2">
+          <div className="p-3 bg-[#132517] border border-[#1db954]/35 rounded-xl text-xs text-[#d0d5dd] flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-[#3fb970] shrink-0" />
             <span>{actionSuccess}</span>
           </div>
         )}
 
-        {/* 4 Revenue & SaaS KPI Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
-          <Card className="p-4 bg-[#181818] border-[#282828]">
-            <div className="text-xs text-[#9ca3af] mb-1 flex items-center justify-between">
-              <span>Total Revenue</span>
-              <DollarSign className="w-4 h-4 text-[#3fb970]" />
+        {/* ================= TAB 0: DEDICATED OVERVIEW PAGE ================= */}
+        {activeAdminTab === 'overview' && (
+          <div className="space-y-6">
+            {/* Control Center Header & Primary KPI Bar */}
+            <div className="bg-[#181818] border border-[#282828] rounded-2xl p-6 shadow-xl relative overflow-hidden">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-[#282828]">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center border border-purple-500/30">
+                    <ShieldCheck className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold text-[#e4e7ec] font-display">
+                      SuperAdmin Overview
+                    </h2>
+                    <p className="text-xs text-[#9ca3af] mt-0.5">
+                      Real-time revenue analytics, subscriber growth, credit utilization, and account activity.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" onClick={fetchAdminData}>
+                    <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+                    <span>Refresh Data</span>
+                  </Button>
+                </div>
+              </div>
+
+              {/* 4 Revenue & SaaS KPI Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
+                <Card className="p-4 bg-[#141416] border-[#282828]">
+                  <div className="text-xs text-[#9ca3af] mb-1 flex items-center justify-between">
+                    <span>Total Revenue</span>
+                    <DollarSign className="w-4 h-4 text-[#3fb970]" />
+                  </div>
+                  <div className="text-2xl font-bold font-mono text-[#3fb970] tabular-nums">
+                    ${analytics.totalRevenue.toLocaleString()}
+                  </div>
+                  <div className="text-xs text-[#6f7682] mt-1">
+                    {paidPayments.length} paid invoices ({paymentSuccessRate}% success)
+                  </div>
+                </Card>
+
+                <Card className="p-4 bg-[#141416] border-[#282828]">
+                  <div className="text-xs text-[#9ca3af] mb-1 flex items-center justify-between">
+                    <span>Monthly Recurring Revenue (MRR)</span>
+                    <TrendingUp className="w-4 h-4 text-blue-400" />
+                  </div>
+                  <div className="text-2xl font-bold font-mono text-blue-400 tabular-nums">
+                    ${analytics.mrr.toLocaleString()}
+                  </div>
+                  <div className="text-xs text-[#6f7682] mt-1">
+                    ARPU ${arpu.toFixed(0)}/mo per paid user
+                  </div>
+                </Card>
+
+                <Card className="p-4 bg-[#141416] border-[#282828]">
+                  <div className="text-xs text-[#9ca3af] mb-1 flex items-center justify-between">
+                    <span>Active Paid Subscribers</span>
+                    <CreditCard className="w-4 h-4 text-purple-400" />
+                  </div>
+                  <div className="text-2xl font-bold font-mono text-purple-400 tabular-nums">
+                    {paidSubscribersCount}
+                  </div>
+                  <div className="text-xs text-[#6f7682] mt-1">
+                    {paidConversionRate}% paid conversion rate
+                  </div>
+                </Card>
+
+                <Card className="p-4 bg-[#141416] border-[#282828]">
+                  <div className="text-xs text-[#9ca3af] mb-1 flex items-center justify-between">
+                    <span>Total Registered Users</span>
+                    <Users className="w-4 h-4 text-amber-400" />
+                  </div>
+                  <div className="text-2xl font-bold font-mono text-[#e4e7ec] tabular-nums">
+                    {creatorUsers.length}
+                  </div>
+                  <div className="text-xs text-[#6f7682] mt-1">
+                    {activeUsersCount} active · {suspendedUsersCount} suspended
+                  </div>
+                </Card>
+              </div>
+
+              {/* Operational Health Strip */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4 pt-4 border-t border-[#24262c] text-xs">
+                <div className="rounded-xl bg-[#131417] border border-[#24262c] px-3.5 py-2.5 flex items-center justify-between">
+                  <div>
+                    <div className="text-[#9ca3af] text-[11px]">Free vs Paid Accounts</div>
+                    <div className="font-mono font-semibold text-[#e4e7ec] mt-0.5 tabular-nums">
+                      {freeUsersCount} Free · {paidUserRows.length} Paid
+                    </div>
+                  </div>
+                  <Crown className="w-4 h-4 text-amber-400/85 shrink-0" />
+                </div>
+
+                <div className="rounded-xl bg-[#131417] border border-[#24262c] px-3.5 py-2.5 flex items-center justify-between">
+                  <div>
+                    <div className="text-[#9ca3af] text-[11px]">Audio Credit Utilization</div>
+                    <div className="font-mono font-semibold text-[#3fb970] mt-0.5 tabular-nums">
+                      {creditUtilizationPct}% ({totalMinutesRemaining.toLocaleString()}m left)
+                    </div>
+                  </div>
+                  <Zap className="w-4 h-4 text-[#3fb970] shrink-0" />
+                </div>
+
+                <div className="rounded-xl bg-[#131417] border border-[#24262c] px-3.5 py-2.5 flex items-center justify-between">
+                  <div>
+                    <div className="text-[#9ca3af] text-[11px]">Low-Credit Alerts (&le;5m)</div>
+                    <div className="font-mono font-semibold text-[#e4e7ec] mt-0.5 tabular-nums">
+                      {lowCreditUsersCount} {lowCreditUsersCount === 1 ? 'account' : 'accounts'}
+                    </div>
+                  </div>
+                  <AlertTriangle
+                    className={`w-4 h-4 shrink-0 ${
+                      lowCreditUsersCount > 0 ? 'text-amber-400' : 'text-[#6f7682]'
+                    }`}
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectAdminTab('inquiries')}
+                  className="rounded-xl bg-[#131417] hover:bg-[#191b20] border border-[#24262c] hover:border-[#323640] px-3.5 py-2.5 flex items-center justify-between text-left transition-colors cursor-pointer"
+                >
+                  <div>
+                    <div className="text-[#9ca3af] text-[11px]">Support Inbox</div>
+                    <div className="font-mono font-semibold text-[#e4e7ec] mt-0.5 tabular-nums">
+                      {inquiryCounts.unread} unread · {inquiryCounts.total} total
+                    </div>
+                  </div>
+                  <Inbox className="w-4 h-4 text-blue-400 shrink-0" />
+                </button>
+              </div>
             </div>
-            <div className="text-2xl font-bold font-mono text-[#3fb970] tabular-nums">
-              ${analytics.totalRevenue.toLocaleString()}
+
+            {/* Analytics Charts Row */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Chart 1: Revenue & Registrations Timeline */}
+              <div className="lg:col-span-7 bg-[#181818] border border-[#282828] rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#e4e7ec] font-display flex items-center gap-2">
+                      <BarChart3 className="w-4 h-4 text-[#3fb970]" />
+                      <span>
+                        {overviewChartMetric === 'revenue'
+                          ? 'Revenue & Invoice Volume Trend'
+                          : 'Creator Registration Trend'}
+                      </span>
+                    </h3>
+                    <p className="text-xs text-[#9ca3af] mt-0.5">
+                      {overviewChartMetric === 'revenue'
+                        ? 'Paid subscription revenue grouped chronologically'
+                        : 'New creator signups across recorded periods'}
+                    </p>
+                  </div>
+
+                  <div className="inline-flex items-center p-1 rounded-lg bg-[#121212] border border-[#282828] text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOverviewChartMetric('revenue');
+                        setHoveredChartIdx(null);
+                      }}
+                      className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                        overviewChartMetric === 'revenue'
+                          ? 'bg-[#23262c] text-[#4cc37c]'
+                          : 'text-[#9ca3af] hover:text-[#e4e7ec]'
+                      }`}
+                    >
+                      Revenue ($)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOverviewChartMetric('signups');
+                        setHoveredChartIdx(null);
+                      }}
+                      className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                        overviewChartMetric === 'signups'
+                          ? 'bg-[#23262c] text-blue-400'
+                          : 'text-[#9ca3af] hover:text-[#e4e7ec]'
+                      }`}
+                    >
+                      New Users
+                    </button>
+                  </div>
+                </div>
+
+                {timelineBuckets.length === 0 ? (
+                  <div className="h-52 rounded-xl bg-[#131417] border border-[#24262c] flex items-center justify-center text-xs text-[#9ca3af]">
+                    No payment or registration records available yet.
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-[#131417] border border-[#24262c] p-4 space-y-3">
+                    {(() => {
+                      const values = timelineBuckets.map((b) =>
+                        overviewChartMetric === 'revenue' ? b.revenue : b.signups
+                      );
+                      const maxVal = Math.max(1, ...values);
+                      const activeBucket =
+                        hoveredChartIdx !== null && timelineBuckets[hoveredChartIdx]
+                          ? timelineBuckets[hoveredChartIdx]
+                          : timelineBuckets[timelineBuckets.length - 1];
+
+                      return (
+                        <>
+                          {/* Interactive Readout Bar */}
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2 border-b border-[#22252c]">
+                            <div className="flex items-center gap-2">
+                              <Activity className="w-3.5 h-3.5 text-[#3fb970]" />
+                              <span className="font-semibold text-[#e4e7ec]">
+                                {activeBucket.label}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-4 font-mono tabular-nums text-[11px]">
+                              <span className="text-[#3fb970]">
+                                Revenue: ${activeBucket.revenue.toLocaleString()}
+                              </span>
+                              <span className="text-[#9ca3af]">
+                                Invoices: {activeBucket.payments}
+                              </span>
+                              <span className="text-blue-400">
+                                Signups: {activeBucket.signups}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Responsive Interactive Bar Chart */}
+                          <div className="h-44 flex items-end justify-between gap-2 pt-4">
+                            {timelineBuckets.map((bucket, idx) => {
+                              const rawVal =
+                                overviewChartMetric === 'revenue' ? bucket.revenue : bucket.signups;
+                              const heightPct = Math.max(
+                                rawVal > 0 ? 12 : 4,
+                                Math.round((rawVal / maxVal) * 100)
+                              );
+                              const isHovered = hoveredChartIdx === idx;
+                              return (
+                                <div
+                                  key={bucket.label}
+                                  onMouseEnter={() => setHoveredChartIdx(idx)}
+                                  onMouseLeave={() => setHoveredChartIdx(null)}
+                                  className="flex-1 h-full flex flex-col items-center justify-end gap-1.5 min-w-0 cursor-pointer group"
+                                >
+                                  <span className="text-[10px] font-mono tabular-nums text-[#9ca3af] group-hover:text-[#e4e7ec] truncate">
+                                    {overviewChartMetric === 'revenue'
+                                      ? `$${bucket.revenue}`
+                                      : bucket.signups}
+                                  </span>
+                                  <div className="w-full flex-1 flex items-end justify-center">
+                                    <div
+                                      style={{ height: `${heightPct}%` }}
+                                      className={`w-full max-w-[44px] rounded-t-lg transition-all duration-150 ${
+                                        overviewChartMetric === 'revenue'
+                                          ? isHovered
+                                            ? 'bg-[#3fb970]'
+                                            : 'bg-[#1db954]/75 group-hover:bg-[#3fb970]'
+                                          : isHovered
+                                          ? 'bg-blue-400'
+                                          : 'bg-blue-500/70 group-hover:bg-blue-400'
+                                      }`}
+                                    />
+                                  </div>
+                                  <span className="text-[11px] font-mono text-[#6f7682] group-hover:text-[#d0d5dd] truncate max-w-full">
+                                    {bucket.label}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
+
+              {/* Chart 2: Plan Tier Distribution & Payment Gateways */}
+              <div className="lg:col-span-5 bg-[#181818] border border-[#282828] rounded-2xl p-5 shadow-xl space-y-5">
+                {/* Plan Mix */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-[#e4e7ec] font-display flex items-center gap-2">
+                      <Package className="w-4 h-4 text-purple-400" />
+                      <span>Plan Tier Distribution</span>
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectAdminTab('plans')}
+                      className="text-xs text-[#3fb970] hover:underline flex items-center gap-0.5 cursor-pointer"
+                    >
+                      <span>Plans</span>
+                      <ArrowUpRight className="w-3 h-3" />
+                    </button>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {planBreakdown.map((tier) => (
+                      <div key={tier.name} className="space-y-1 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-medium text-[#d0d5dd] truncate">{tier.name}</span>
+                          <span className="font-mono tabular-nums text-[#9ca3af]">
+                            {tier.users} {tier.users === 1 ? 'user' : 'users'} · {tier.sharePct}%
+                            {tier.mrr > 0 ? ` · $${tier.mrr}/mo` : ''}
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-[#121212] border border-[#24262c] overflow-hidden">
+                          <div
+                            style={{ width: `${Math.max(4, tier.sharePct)}%` }}
+                            className={`h-full rounded-full ${
+                              tier.mrr > 0 ? 'bg-purple-400' : 'bg-[#4a4e57]'
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Gateway Mix */}
+                <div className="pt-4 border-t border-[#24262c] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-[#9ca3af]">
+                      Payment Gateway Breakdown
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectAdminTab('payments')}
+                      className="text-xs text-[#3fb970] hover:underline flex items-center gap-0.5 cursor-pointer"
+                    >
+                      <span>Ledger</span>
+                      <ArrowUpRight className="w-3 h-3" />
+                    </button>
+                  </div>
+
+                  {gatewayBreakdown.length === 0 ? (
+                    <p className="text-xs text-[#6f7682]">No paid gateway transactions yet.</p>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {gatewayBreakdown.map((gw) => (
+                        <div
+                          key={gw.method}
+                          className="p-2.5 rounded-xl bg-[#131417] border border-[#24262c] space-y-1"
+                        >
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-mono font-bold text-amber-400">{gw.method}</span>
+                            <span className="font-mono text-[11px] text-[#9ca3af]">{gw.sharePct}%</span>
+                          </div>
+                          <div className="text-sm font-mono font-bold text-[#e4e7ec] tabular-nums">
+                            ${gw.volume.toLocaleString()}
+                          </div>
+                          <div className="text-[11px] text-[#6f7682]">
+                            {gw.count} {gw.count === 1 ? 'txn' : 'txns'}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
-            <div className="text-xs text-[#6f7682] mt-1">Processed from paid subscriptions</div>
-          </Card>
 
-          <Card className="p-4 bg-[#181818] border-[#282828]">
-            <div className="text-xs text-[#9ca3af] mb-1 flex items-center justify-between">
-              <span>Monthly Recurring Revenue (MRR)</span>
-              <TrendingUp className="w-4 h-4 text-blue-400" />
+            {/* Dual Lists Row: Registered User List + Paid User List */}
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+              {/* Registered Users List */}
+              <div className="bg-[#181818] border border-[#282828] rounded-2xl p-5 shadow-xl space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#24262c]">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#e4e7ec] font-display flex items-center gap-2">
+                      <Users className="w-4 h-4 text-amber-400" />
+                      <span>Registered Users ({creatorUsers.length})</span>
+                    </h3>
+                    <p className="text-xs text-[#9ca3af] mt-0.5">
+                      Latest creator accounts and remaining audio minutes
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <div className="inline-flex items-center p-0.5 rounded-lg bg-[#121212] border border-[#282828] text-[11px]">
+                      {(
+                        [
+                          { id: 'all', label: 'All' },
+                          { id: 'active', label: 'Active' },
+                          { id: 'low_credits', label: 'Low Mins' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setOverviewUserFilter(opt.id)}
+                          className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
+                            overviewUserFilter === opt.id
+                              ? 'bg-[#23262c] text-[#e4e7ec] font-semibold'
+                              : 'text-[#9ca3af] hover:text-[#e4e7ec]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSelectAdminTab('users')}
+                      className="text-xs text-[#3fb970] hover:underline flex items-center gap-0.5 cursor-pointer"
+                    >
+                      <span>Manage</span>
+                      <ArrowUpRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="border border-[#262930] rounded-xl overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#121212] text-[#9ca3af] border-b border-[#262930]">
+                      <tr>
+                        <th className="p-2.5">User</th>
+                        <th className="p-2.5">Plan</th>
+                        <th className="p-2.5">Minutes</th>
+                        <th className="p-2.5 text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#24262c]">
+                      {overviewFilteredUsers.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="p-5 text-center text-[#9ca3af]">
+                            No creator accounts match this filter.
+                          </td>
+                        </tr>
+                      ) : (
+                        overviewFilteredUsers.slice(0, 7).map((u) => (
+                          <tr key={u.id} className="hover:bg-[#1f1f1f] transition-colors">
+                            <td className="p-2.5">
+                              <div className="font-semibold text-[#e4e7ec] truncate max-w-[160px]">
+                                {u.name}
+                              </div>
+                              <div className="text-[11px] text-[#9ca3af] font-mono truncate max-w-[180px]">
+                                {u.email}
+                              </div>
+                            </td>
+                            <td className="p-2.5 text-[#d0d5dd] whitespace-nowrap">
+                              {u.planName}
+                            </td>
+                            <td className="p-2.5 font-mono tabular-nums whitespace-nowrap">
+                              <span
+                                className={`font-semibold ${
+                                  u.creditsRemaining <= 5 ? 'text-rose-400' : 'text-[#3fb970]'
+                                }`}
+                              >
+                                {u.creditsRemaining}m
+                              </span>
+                              <span className="text-[#6f7682]"> / {u.creditsTotal}m</span>
+                            </td>
+                            <td className="p-2.5 text-right whitespace-nowrap">
+                              <span
+                                className={`px-2 py-0.5 rounded-md text-[11px] font-medium ${
+                                  u.status === 'active'
+                                    ? 'bg-[#1db954]/12 text-[#3fb970]'
+                                    : 'bg-rose-500/12 text-rose-400'
+                                }`}
+                              >
+                                {u.status === 'active' ? 'Active' : 'Suspended'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Paid Users & Subscribers List */}
+              <div className="bg-[#181818] border border-[#282828] rounded-2xl p-5 shadow-xl space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#24262c]">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#e4e7ec] font-display flex items-center gap-2">
+                      <Crown className="w-4 h-4 text-[#3fb970]" />
+                      <span>Paid Users &amp; Subscribers ({paidUserRows.length})</span>
+                    </h3>
+                    <p className="text-xs text-[#9ca3af] mt-0.5">
+                      Paying accounts, recurring cadence, and lifetime spend
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectAdminTab('subscriptions')}
+                    className="text-xs text-[#3fb970] hover:underline flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <span>All Subscriptions</span>
+                    <ArrowUpRight className="w-3 h-3" />
+                  </button>
+                </div>
+
+                <div className="border border-[#262930] rounded-xl overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#121212] text-[#9ca3af] border-b border-[#262930]">
+                      <tr>
+                        <th className="p-2.5">Paid Subscriber</th>
+                        <th className="p-2.5">Plan</th>
+                        <th className="p-2.5">Recurring</th>
+                        <th className="p-2.5 text-right">Lifetime Paid</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#24262c]">
+                      {paidUserRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="p-5 text-center text-[#9ca3af]">
+                            No paid subscribers recorded yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        paidUserRows.slice(0, 7).map((row) => (
+                          <tr key={row.key} className="hover:bg-[#1f1f1f] transition-colors">
+                            <td className="p-2.5">
+                              <div className="font-semibold text-[#e4e7ec] truncate max-w-[160px]">
+                                {row.name}
+                              </div>
+                              <div className="text-[11px] text-[#9ca3af] font-mono truncate max-w-[180px]">
+                                {row.email}
+                              </div>
+                            </td>
+                            <td className="p-2.5 whitespace-nowrap">
+                              <span className="font-semibold text-purple-300">{row.planName}</span>
+                              <div className="text-[11px] text-[#6f7682] uppercase font-mono">
+                                {row.billingCycle} · {row.status}
+                              </div>
+                            </td>
+                            <td className="p-2.5 font-mono tabular-nums text-[#e4e7ec] whitespace-nowrap">
+                              ${row.amount}
+                              {row.renewalDate && (
+                                <div className="text-[11px] text-[#6f7682]">
+                                  Renews {new Date(row.renewalDate).toLocaleDateString()}
+                                </div>
+                              )}
+                            </td>
+                            <td className="p-2.5 text-right font-mono tabular-nums font-bold text-[#3fb970] whitespace-nowrap">
+                              ${row.lifetimePaid.toLocaleString()}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
-            <div className="text-2xl font-bold font-mono text-blue-400 tabular-nums">
-              ${analytics.mrr.toLocaleString()}
+
+            {/* Bottom Row: Recent Payments & Latest Inquiries */}
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+              {/* Recent Payments Snapshot */}
+              <div className="bg-[#181818] border border-[#282828] rounded-2xl p-5 shadow-xl space-y-3">
+                <div className="flex items-center justify-between pb-2.5 border-b border-[#24262c]">
+                  <h3 className="text-sm font-bold text-[#e4e7ec] font-display flex items-center gap-2">
+                    <Receipt className="w-4 h-4 text-blue-400" />
+                    <span>Recent Transactions</span>
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectAdminTab('payments')}
+                    className="text-xs text-[#3fb970] hover:underline flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <span>Full Ledger</span>
+                    <ArrowUpRight className="w-3 h-3" />
+                  </button>
+                </div>
+
+                {paymentsList.length === 0 ? (
+                  <p className="text-xs text-[#9ca3af] py-4 text-center">No transactions recorded yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {paymentsList.slice(0, 5).map((pay) => (
+                      <div
+                        key={pay.id}
+                        className="p-2.5 rounded-xl bg-[#131417] border border-[#24262c] flex items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-medium text-[#e4e7ec] truncate">{pay.userEmail}</div>
+                          <div className="text-[11px] text-[#9ca3af] font-mono truncate">
+                            {pay.planName} · {pay.method.toUpperCase()} ·{' '}
+                            {new Date(pay.createdAt).toLocaleDateString()}
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="font-mono font-bold text-[#e4e7ec] tabular-nums">
+                            ${pay.amount}
+                          </div>
+                          <span
+                            className={`text-[10px] font-mono uppercase font-semibold ${
+                              pay.status === 'paid' ? 'text-[#3fb970]' : 'text-rose-400'
+                            }`}
+                          >
+                            {pay.status}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Latest Support Inquiries Snapshot */}
+              <div className="bg-[#181818] border border-[#282828] rounded-2xl p-5 shadow-xl space-y-3">
+                <div className="flex items-center justify-between pb-2.5 border-b border-[#24262c]">
+                  <h3 className="text-sm font-bold text-[#e4e7ec] font-display flex items-center gap-2">
+                    <Inbox className="w-4 h-4 text-[#3fb970]" />
+                    <span>Latest User Inquiries</span>
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectAdminTab('inquiries')}
+                    className="text-xs text-[#3fb970] hover:underline flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <span>Open Inbox</span>
+                    <ArrowUpRight className="w-3 h-3" />
+                  </button>
+                </div>
+
+                {inquiriesList.length === 0 ? (
+                  <p className="text-xs text-[#9ca3af] py-4 text-center">No inquiries received yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {inquiriesList.slice(0, 5).map((inq) => (
+                      <button
+                        key={inq.id}
+                        type="button"
+                        onClick={() => {
+                          handleSelectInquiry(inq);
+                          handleSelectAdminTab('inquiries');
+                        }}
+                        className="w-full text-left p-2.5 rounded-xl bg-[#131417] hover:bg-[#191b20] border border-[#24262c] hover:border-[#323640] flex items-center justify-between gap-3 text-xs transition-colors cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-medium text-[#e4e7ec] truncate">
+                            {inq.subject || 'General Inquiry'}
+                          </div>
+                          <div className="text-[11px] text-[#9ca3af] truncate">
+                            {inq.name} · {inq.email}
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-mono uppercase font-semibold shrink-0 ${
+                            inq.status === 'unread'
+                              ? 'bg-[#1db954]/15 text-[#3fb970]'
+                              : inq.status === 'in_review'
+                              ? 'bg-amber-500/15 text-amber-300'
+                              : 'bg-[#23262c] text-[#9ca3af]'
+                          }`}
+                        >
+                          {inq.status.replace('_', ' ')}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-            <div className="text-xs text-[#6f7682] mt-1">Active subscriber monthly cadence</div>
-          </Card>
-
-          <Card className="p-4 bg-[#181818] border-[#282828]">
-            <div className="text-xs text-[#9ca3af] mb-1 flex items-center justify-between">
-              <span>Active Paid Subscribers</span>
-              <CreditCard className="w-4 h-4 text-purple-400" />
-            </div>
-            <div className="text-2xl font-bold font-mono text-purple-400 tabular-nums">
-              {analytics.activeSubscribersCount}
-            </div>
-            <div className="text-xs text-[#6f7682] mt-1">Pro & Agency accounts</div>
-          </Card>
-
-          <Card className="p-4 bg-[#181818] border-[#282828]">
-            <div className="text-xs text-[#9ca3af] mb-1 flex items-center justify-between">
-              <span>Total Registered Users</span>
-              <Users className="w-4 h-4 text-amber-400" />
-            </div>
-            <div className="text-2xl font-bold font-mono text-[#e4e7ec] tabular-nums">
-              {creatorUsers.length}
-            </div>
-            <div className="text-xs text-[#6f7682] mt-1">Creator accounts (excluding admin)</div>
-          </Card>
-        </div>
-      </div>
-
-      {/* Navigation Sub-Tabs */}
-      <div className="flex items-center gap-1 p-1 bg-[#181818] rounded-full border border-[#282828] overflow-x-auto text-xs">
-        <button
-          onClick={() => setActiveAdminTab('plans')}
-          className={`flex items-center gap-2 px-4 py-1.5 rounded-full font-medium transition-colors whitespace-nowrap cursor-pointer ${
-            activeAdminTab === 'plans'
-              ? 'bg-[#282828] text-[#e4e7ec] font-semibold'
-              : 'text-[#9ca3af] hover:text-[#d0d5dd]'
-          }`}
-        >
-          <Package className="w-3.5 h-3.5" />
-          <span>Plans Management</span>
-        </button>
-
-        <button
-          onClick={() => setActiveAdminTab('users')}
-          className={`flex items-center gap-2 px-4 py-1.5 rounded-full font-medium transition-colors whitespace-nowrap cursor-pointer ${
-            activeAdminTab === 'users'
-              ? 'bg-[#282828] text-[#e4e7ec] font-semibold'
-              : 'text-[#9ca3af] hover:text-[#d0d5dd]'
-          }`}
-        >
-          <Users className="w-3.5 h-3.5" />
-          <span>Users & Audio Credits</span>
-        </button>
-
-        <button
-          onClick={() => setActiveAdminTab('subscriptions')}
-          className={`flex items-center gap-2 px-4 py-1.5 rounded-full font-medium transition-colors whitespace-nowrap cursor-pointer ${
-            activeAdminTab === 'subscriptions'
-              ? 'bg-[#282828] text-[#e4e7ec] font-semibold'
-              : 'text-[#9ca3af] hover:text-[#d0d5dd]'
-          }`}
-        >
-          <CreditCard className="w-3.5 h-3.5" />
-          <span>Subscriptions</span>
-        </button>
-
-        <button
-          onClick={() => setActiveAdminTab('payments')}
-          className={`flex items-center gap-2 px-4 py-1.5 rounded-full font-medium transition-colors whitespace-nowrap cursor-pointer ${
-            activeAdminTab === 'payments'
-              ? 'bg-[#282828] text-[#e4e7ec] font-semibold'
-              : 'text-[#9ca3af] hover:text-[#d0d5dd]'
-          }`}
-        >
-          <Receipt className="w-3.5 h-3.5" />
-          <span>Payments &amp; Ledger</span>
-        </button>
-
-        <button
-          onClick={() => setActiveAdminTab('inquiries')}
-          className={`flex items-center gap-2 px-4 py-1.5 rounded-full font-medium transition-colors whitespace-nowrap cursor-pointer ${
-            activeAdminTab === 'inquiries'
-              ? 'bg-[#282828] text-[#e4e7ec] font-semibold'
-              : 'text-[#9ca3af] hover:text-[#d0d5dd]'
-          }`}
-        >
-          <Inbox className="w-3.5 h-3.5" />
-          <span>User Inquiries</span>
-          {inquiryCounts.unread > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#1db954]/20 text-[#3fb970] border border-[#1db954]/30 leading-none">
-              {inquiryCounts.unread}
-            </span>
-          )}
-        </button>
-
-        <button
-          onClick={() => setActiveAdminTab('policies')}
-          className={`flex items-center gap-2 px-4 py-1.5 rounded-full font-medium transition-colors whitespace-nowrap cursor-pointer ${
-            activeAdminTab === 'policies'
-              ? 'bg-[#282828] text-[#e4e7ec] font-semibold'
-              : 'text-[#9ca3af] hover:text-[#d0d5dd]'
-          }`}
-        >
-          <FileText className="w-3.5 h-3.5" />
-          <span>Legal &amp; Policies</span>
-        </button>
-      </div>
+          </div>
+        )}
 
       {/* ================= TAB 1: PLANS MANAGEMENT ================= */}
       {activeAdminTab === 'plans' && (
@@ -1710,6 +2707,7 @@ export const SuperAdminPanel: React.FC = () => {
           </div>
         </div>
       )}
+      </main>
     </div>
   );
 };

@@ -54,7 +54,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     <header className="sticky top-0 z-40 h-[57px] bg-[#121212]/95 backdrop-blur-md border-b border-[#282828] px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-6">
       {/* Zone 1: Brand Wordmark + Mobile Sidebar Toggle for Creator Workspace */}
       <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0">
-        {isAuthenticated && !isSuperAdmin && onToggleSidebar && (
+        {isAuthenticated && activeTab !== 'landing' && activeTab !== 'auth' && onToggleSidebar && (
           <button
             type="button"
             onClick={onToggleSidebar}
@@ -136,9 +136,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         {isAuthenticated && isSuperAdmin && user && (
           <div className="flex items-center gap-1.5 sm:gap-3">
             <div className="hidden sm:block text-right text-xs">
-              <span className="text-[#e4e7ec] font-semibold">{user.name}</span>
-              <span className="text-[#4a4e57] mx-1.5">·</span>
-              <span className="text-purple-300/90 font-mono">SuperAdmin</span>
+              <span className="text-purple-300/90 font-mono font-semibold">SuperAdmin</span>
             </div>
 
             {onOpenSettings && (

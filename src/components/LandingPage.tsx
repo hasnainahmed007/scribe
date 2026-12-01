@@ -380,7 +380,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* ========================================================= */}
         {/* 1. HERO SECTION (HIGH IMPACT, EXPANSIVE TYPOGRAPHY)       */}
         {/* ========================================================= */}
-        <section id="home" className="pt-10 sm:pt-20 max-w-5xl mx-auto px-4 text-center">
+        <section id="home" className="pt-10 sm:pt-20 w-full max-w-[1480px] mx-auto px-2 sm:px-4 text-center">
           {/* Subtle Metadata Kicker */}
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#181818] border border-[#282828] text-xs font-semibold text-[#9ca3af] mb-8 shadow-sm">
             <span className="text-[#e4e7ec]">Multilingual Speech AI</span>
@@ -441,7 +441,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           {/* Floating Key Metrics Strip */}
-          <div className="mt-14 grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-3xl mx-auto">
+          <div className="mt-14 grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-5xl mx-auto">
             <div className="p-4 rounded-2xl bg-[#181818]/80 border border-[#282828] backdrop-blur-md text-center">
               <div className="text-2xl sm:text-3xl font-bold text-[#3fb970] font-mono">99.2%</div>
               <div className="text-[11px] text-[#6f7682] mt-1 font-medium">Acoustic Accuracy</div>
@@ -464,7 +464,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* ========================================================= */}
         {/* 2. INTERACTIVE 4-IN-1 STUDIO WORKBENCH DEMO SHOWCASE      */}
         {/* ========================================================= */}
-        <section id="showcase" className="max-w-5xl mx-auto px-4 text-left">
+        <section id="showcase" className="w-full max-w-[1480px] mx-auto px-2 sm:px-4 text-left">
           <div className="text-center max-w-2xl mx-auto mb-8">
             <span className="text-xs font-bold text-[#3fb970] uppercase tracking-wider">
               Interactive Product Showcase
@@ -925,7 +925,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* ========================================================= */}
         {/* 3. 5-STEP END-TO-END WORKFLOW ROADMAP                     */}
         {/* ========================================================= */}
-        <section className="max-w-5xl mx-auto px-4">
+        <section className="w-full max-w-[1480px] mx-auto px-2 sm:px-4">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <span className="text-xs font-bold text-[#3fb970] uppercase tracking-wider">
               Creator Pipeline
@@ -994,7 +994,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* ========================================================= */}
         {/* 4. 4 SYSTEM PILLARS DEEP-DIVE CARDS                       */}
         {/* ========================================================= */}
-        <section id="about" className="max-w-5xl mx-auto px-4 pt-6 border-t border-[#282828]">
+        <section id="about" className="w-full max-w-[1480px] mx-auto px-2 sm:px-4 pt-6 border-t border-[#282828]">
           <div className="max-w-2xl mb-12">
             <span className="text-xs font-bold text-[#9ca3af] uppercase tracking-wider">
               System Capabilities
@@ -1129,7 +1129,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* ========================================================= */}
         {/* 5. PRICING & SUBSCRIPTION TIERS                           */}
         {/* ========================================================= */}
-        <section id="pricing" className="max-w-5xl mx-auto px-4 pt-6 border-t border-[#282828]">
+        <section id="pricing" className="w-full max-w-[1480px] mx-auto px-2 sm:px-4 pt-6 border-t border-[#282828]">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <span className="text-xs font-bold text-[#3fb970] uppercase tracking-wider">
               Transparent Creator Pricing
@@ -1267,7 +1267,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* ========================================================= */}
         {/* 6. FREQUENTLY ASKED QUESTIONS (FAQ ACCORDION)             */}
         {/* ========================================================= */}
-        <section className="max-w-4xl mx-auto px-4 pt-6 border-t border-[#282828]">
+        <section className="w-full max-w-[1480px] mx-auto px-2 sm:px-4 pt-6 border-t border-[#282828]">
           <div className="text-center max-w-2xl mx-auto mb-10">
             <span className="text-xs font-bold text-[#3fb970] uppercase tracking-wider">
               Creator FAQ
@@ -1317,7 +1317,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* ========================================================= */}
         {/* 7. CONTACT & INQUIRIES SECTION                            */}
         {/* ========================================================= */}
-        <section id="contact" className="max-w-5xl mx-auto px-4 pt-6 border-t border-[#282828]">
+        <section id="contact" className="w-full max-w-[1480px] mx-auto px-2 sm:px-4 pt-6 border-t border-[#282828]">
           <div className="max-w-2xl mb-10">
             <span className="text-xs font-bold text-[#9ca3af] uppercase tracking-wider">
               Direct Contact
@@ -1481,7 +1481,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
       {/* ================= LANDING PAGE FOOTER ================= */}
       <footer className="relative z-10 border-t border-[#282828] bg-[#0c0c0c] text-[#d0d5dd]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+        <div className="w-full max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-8 py-14">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
             {/* Col 1: Brand & Bio (2 cols wide) */}
             <div className="lg:col-span-2 space-y-4">

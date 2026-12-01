@@ -210,7 +210,7 @@ export const TranscriptHistory: React.FC<TranscriptHistoryProps> = ({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredTranscripts.map((item) => {
             const formattedDate = new Date(item.createdAt).toLocaleDateString(undefined, {
               year: 'numeric',
@@ -279,7 +279,7 @@ export const TranscriptHistory: React.FC<TranscriptHistoryProps> = ({
                   </div>
 
                   {/* Unboxed Metadata Line with typographic separators */}
-                  <div className="flex items-center gap-2 text-xs text-[#9ca3af] font-mono mb-3.5">
+                  <div className="flex items-center flex-wrap gap-x-2 gap-y-1 text-xs text-[#9ca3af] font-mono mb-3.5">
                     <span>{formattedDate}</span>
                     <span className="text-[#4a4e57]">·</span>
                     <span className="tabular-nums">{formatPlayerTime(item.durationSeconds ?? item.duration ?? 0)}</span>

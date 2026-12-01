@@ -741,9 +741,9 @@ function ScribyApp() {
         onToggleSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
       />
 
-      {/* Non-Creator Shell (Visitor Landing, Auth, SuperAdmin) */}
-      {(!user || user.role !== 'user' || activeTab === 'landing' || activeTab === 'auth') && (
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-8 py-6 space-y-6">
+      {/* Non-Workspace Shell (Visitor Landing & Auth) */}
+      {(!user || activeTab === 'landing' || activeTab === 'auth') && (
+        <main className="flex-1 w-full px-4 sm:px-6 lg:px-10 py-6 space-y-6">
           {/* VIEW 0: AUTHENTICATION PAGE */}
           {activeTab === 'auth' && (
             <AuthPage
@@ -774,14 +774,15 @@ function ScribyApp() {
               }}
             />
           )}
-
-          {/* VIEW 2: SUPERADMIN PORTAL */}
-          {user && user.role === 'superadmin' && activeTab === 'admin' && (
-            <div className="space-y-6">
-              <SuperAdminPanel />
-            </div>
-          )}
         </main>
+      )}
+
+      {/* VIEW 2: SUPERADMIN PORTAL WITH LEFT SIDEBAR */}
+      {user && user.role === 'superadmin' && activeTab === 'admin' && (
+        <SuperAdminPanel
+          isMobileSidebarOpen={isMobileSidebarOpen}
+          onCloseMobileSidebar={() => setIsMobileSidebarOpen(false)}
+        />
       )}
 
       {/* VIEW 3: CREATOR WORKSPACE WITH LEFT SIDEBAR */}
@@ -1032,7 +1033,7 @@ function ScribyApp() {
               />
             </div>
           ) : (
-            <main className="flex-1 min-w-0 max-w-6xl mx-auto w-full px-4 lg:px-8 py-6 space-y-6">
+            <main className="flex-1 min-w-0 w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
               {/* Global AI Quota Notice if API rate limit or peak capacity occurs */}
               {globalAiQuotaNotice && (
                 <div className="mb-4">
